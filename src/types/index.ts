@@ -53,13 +53,22 @@ export interface Lab {
   dendaPerKelambatan?: number;
 }
 
+// Sprint 4 (Matkul & Kelas, PIC B): satu kelas praktikum = satu mata praktikum + kode kelas
+// (A1–F2), dengan lab bawaan dan asprak pengampu (boleh lebih dari satu). Dikelola aslab.
+// Hak mengelola sesi kelas dibaca dari `asprakIds`, jadi mengganti pengampu langsung berlaku
+// ke semua sesi yang menyimpan `kelasId` kelas ini. Peserta tetap diturunkan dari users.kelas.
 export interface Kelas {
-  id: string;
+  id: string; // ID otomatis; tetap sama walau nama matkul diganti, jadi sesi tetap terhubung
   praktikum: string;
-  labId?: string; // Sprint 3: referensi ke koleksi labs
   kelasLab: string;
-  asistenId: string;
-  pesertaIds: string[];
+  labId?: string | null;
+  asprakIds: string[];
+  createdAt?: string;
+  updatedAt?: string;
+  /** @deprecated Sprint 1-3: tidak dipakai lagi, pengampu ada di asprakIds. */
+  asistenId?: string;
+  /** @deprecated Sprint 1-3: peserta diturunkan dari users.kelas. */
+  pesertaIds?: string[];
 }
 
 export type SessionStatus = 'belum_dibuka' | 'dibuka' | 'ditutup';
