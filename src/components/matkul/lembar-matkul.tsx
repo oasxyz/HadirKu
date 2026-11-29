@@ -147,6 +147,7 @@ function IsiLembarKelas({
               onPress={() => setLabId(l.id)}
               accessibilityRole="button"
               accessibilityState={{ selected: aktif }}
+              hitSlop={{ top: 4, bottom: 4 }}
               style={[styles.segItem, aktif && styles.segAktif]}>
               <Text style={[styles.segTeks, aktif && styles.segTeksAktif]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
                 {namaLabSingkat(l.namaLab).replace(/^Dekanat FSM$/, 'Dekanat')}
@@ -366,7 +367,7 @@ const styles = StyleSheet.create({
     gap: 3,
     padding: 4,
   },
-  segItem: { alignItems: 'center', borderRadius: 999, flex: 1, paddingHorizontal: 2, paddingVertical: 10 },
+  segItem: { alignItems: 'center', borderRadius: 999, flex: 1, minHeight: 44, justifyContent: 'center', paddingHorizontal: 2, paddingVertical: 10 },
   segAktif: { backgroundColor: Palette.ink },
   segTeks: { color: Palette.textSecondary, fontSize: 13, fontWeight: '700' },
   segTeksAktif: { color: '#FFFFFF' },
@@ -378,8 +379,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     flexDirection: 'row',
     gap: 12,
+    minHeight: 56,
     paddingHorizontal: 14,
-    paddingVertical: 11,
+    paddingVertical: 12,
   },
   cekAktif: { backgroundColor: '#FBEAF8', borderColor: Palette.primary, borderWidth: 1.5 },
   kotak: {

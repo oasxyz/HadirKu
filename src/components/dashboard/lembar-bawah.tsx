@@ -2,9 +2,9 @@
 // - LembarAsprak: daftar asprak, yang sedang mengajar di atas (hanya baca).
 // Dibuat dengan Modal bawaan supaya tidak menambah paket baru.
 import { Ionicons } from '@expo/vector-icons';
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import Animated, { SlideInDown } from 'react-native-reanimated';
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Palette } from '@/constants/theme';
@@ -25,26 +25,50 @@ export function LembarBawah({
   sub: string;
   children: ReactNode;
 }) {
-  const insets = useSafeAreaInsets();
   return (
     <Modal visible={terbuka} transparent animationType="fade" onRequestClose={onTutup} statusBarTranslucent>
+      {terbuka ? (
+        <IsiLembar onTutup={onTutup} judul={judul} sub={sub}>
+          {children}
+        </IsiLembar>
+      ) : null}
+    </Modal>
+  );
+}
+
+// Animasi masuk memakai transform (bukan layout animation `entering`): layout animation di dalam
+// Modal membuat area sentuh tombol bergeser sehingga terasa susah dipencet.
+function IsiLembar({ onTutup, judul, sub, children }: { onTutup: () => void; judul: string; sub: string; children: ReactNode }) {
+  const insets = useSafeAreaInsets();
+  const kurangiGerak = useReducedMotion();
+  const geser = useSharedValue(kurangiGerak ? 0 : 480);
+  useEffect(() => {
+    geser.set(withTiming(0, { duration: 280, easing: Easing.out(Easing.cubic) }));
+  }, [geser]);
+  const gayaGeser = useAnimatedStyle(() => ({ transform: [{ translateY: geser.get() }] }));
+
+  return (
+    <>
       <Pressable style={styles.latar} onPress={onTutup} accessibilityLabel="Tutup" />
-      <Animated.View entering={SlideInDown.duration(320)} style={[styles.lembar, { paddingBottom: insets.bottom + 18 }]}>
+      <Animated.View style={[styles.lembar, { paddingBottom: insets.bottom + 18 }, gayaGeser]}>
         <View style={styles.pegangan} />
         <View style={styles.kepala}>
           <View style={{ flex: 1 }}>
             <Text style={styles.judul}>{judul}</Text>
             <Text style={styles.sub}>{sub}</Text>
           </View>
-          <Pressable onPress={onTutup} accessibilityRole="button" accessibilityLabel="Tutup" style={styles.tutup}>
+          <Pressable onPress={onTutup} accessibilityRole="button" accessibilityLabel="Tutup" hitSlop={8} style={styles.tutup}>
             <Ionicons name="close" size={18} color={Palette.text} />
           </Pressable>
         </View>
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{ gap: 8 }}>
           {children}
         </ScrollView>
       </Animated.View>
-    </Modal>
+    </>
   );
 }
 
