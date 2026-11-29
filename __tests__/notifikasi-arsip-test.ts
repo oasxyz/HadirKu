@@ -1,6 +1,17 @@
 // SRS4-04: tujuan deep link notifikasi dan kriteria arsip sesi oleh cron Vercel.
 import { tipeNotifikasiValid, tujuanNotifikasi } from '@/utils/tujuan-notifikasi';
 
+// notifications.ts mengimpor modul native (Firestore, expo-notifications); cukup uji pembuat pesannya.
+jest.mock('@react-native-firebase/firestore', () => ({}));
+jest.mock('expo-notifications', () => ({ setNotificationHandler: jest.fn() }));
+jest.mock('expo-device', () => ({}));
+jest.mock('expo-constants', () => ({}));
+jest.mock('expo-router', () => ({ router: { push: jest.fn() }, useFocusEffect: jest.fn() }));
+jest.mock('@/context/auth-context', () => ({ useCurrentUser: jest.fn() }));
+jest.mock('@/services/firebase', () => ({ COLLECTIONS: {}, db: {} }));
+// eslint-disable-next-line import/first
+import { pesanTagihanBaru } from '@/services/notifications';
+
 // Endpoint Vercel mengimpor Admin SDK; cukup uji fungsi murninya.
 jest.mock('../backend-vercel/lib/firebase-admin', () => ({ adminDb: jest.fn() }));
 // eslint-disable-next-line import/first
@@ -36,6 +47,18 @@ describe('tujuanNotifikasi', () => {
   it('validasi tipe', () => {
     expect(tipeNotifikasiValid('tagihan_baru')).toBe(true);
     expect(tipeNotifikasiValid('lainnya')).toBe(false);
+  });
+});
+
+describe('pesan notifikasi tagihan', () => {
+  it('tagihan_baru ke praktikan itu sendiri dan membuka detail tagihan', () => {
+    const pesan = pesanTagihanBaru(
+      { id: 's1_u1', userId: 'u1', sessionId: 's1', nominal: 10000, menitTerlambat: 20 },
+      { praktikum: 'Basis Data', kelasLab: 'D1' },
+    );
+    expect(pesan).toMatchObject({ type: 'tagihan_baru', targetUserIds: ['u1'], fineId: 's1_u1', sessionId: 's1' });
+    expect(pesan.body).toBe('Kamu terlambat 20 menit di Basis Data (D1). Denda Rp10.000 menunggu pembayaran.');
+    expect(tujuanNotifikasi(pesan)).toBe('/tagihan/s1_u1');
   });
 });
 

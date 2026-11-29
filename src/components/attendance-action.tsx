@@ -22,6 +22,7 @@ import { DigitBoxes, formatRupiah, Illustration } from '@/components/ui';
 import { Palette, Spacing } from '@/constants/theme';
 import { useCurrentUser } from '@/context/auth-context';
 import { COLLECTIONS, fineDocId, getCompositeId } from '@/services/firebase';
+import { kirimNotifikasi, pesanTagihanBaru } from '@/services/notifications';
 import type { AttendanceMethod, Fine, Session } from '@/types';
 import {
   bacaKonfigurasiDendaApp,
@@ -43,6 +44,8 @@ export interface AttendanceSubmitResult {
   menitTerlambat: number;
   fineId: string | null;
   nominalDenda: number | null;
+  /** true bila transaksi ini yang membuat dokumen denda (bukan denda lama). */
+  dendaBaru?: boolean;
   sessionSnapshot: SessionSnapshot;
 }
 
@@ -303,6 +306,8 @@ export function AttendanceAction({
             menitTerlambat: keterlambatan.menitTerlambat,
             fineId: keterlambatan.terlambat ? fId : null,
             nominalDenda,
+            // SRS4-04 (PIC B): notifikasi tagihan_baru hanya untuk denda yang baru dibuat.
+            dendaBaru: keterlambatan.terlambat && !fineAlreadyExists && nominalDenda !== null,
             sessionSnapshot,
           };
         });
@@ -319,6 +324,17 @@ export function AttendanceAction({
         setKode('');
         setShowManual(false);
         setCameraActive(false);
+
+        // SRS4-04 (PIC B): kabari praktikan lewat notifikasi tagihan_baru (in-app + push) yang
+        // membuka /tagihan/[fineId]. Di latar belakang; gagal kirim tidak membatalkan presensi.
+        if (result.dendaBaru && result.fineId && result.nominalDenda !== null) {
+          void kirimNotifikasi(
+            pesanTagihanBaru(
+              { id: result.fineId, userId: currentUserId, sessionId, nominal: result.nominalDenda, menitTerlambat: result.menitTerlambat },
+              session,
+            ),
+          );
+        }
 
         if (result.terlambat && result.nominalDenda !== null) {
           tampilkanToast(
