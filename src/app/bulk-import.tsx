@@ -3,9 +3,8 @@ import React, { useMemo, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { BulkInsertScroll } from '@/components/bulk-insert-scroll';
-import { IlustrasiKosong, IlustrasiPapanKlip } from '@/components/ilustrasi';
-import { KartuKosong } from '@/components/kartu-kosong';
-import { JudulBagian, KartuFitur, PilihSegmen, TombolKecil } from '@/components/kelola/bagian-kelola';
+import { IlustrasiPapanKlip } from '@/components/ilustrasi';
+import { JudulBagian, KartuFitur, KartuKaca, PilihSegmen, TombolKecil } from '@/components/kelola/bagian-kelola';
 import { TombolTebal } from '@/components/matkul/popup-konfirmasi';
 import { useToast } from '@/components/toast';
 import { EmptyNote, Screen, TopBar } from '@/components/ui';
@@ -233,35 +232,32 @@ export default function BulkImportScreen() {
           {/* Pengalih 3 Jenis Bulk Import */}
           <PilihSegmen opsi={TAB_JENIS} nilai={kind} onPilih={setKind} />
 
-          {/* Kartu Panduan Kolom & Unggah CSV, bergaya kartu atas Dashboard */}
+          {/* Kartu atas: apa yang diimpor (judul, aturan singkat, ilustrasi) */}
           <KartuFitur
             label={activeRows.length === 0 ? 'Langkah 1 · siapkan CSV' : 'Langkah 2 · periksa baris'}
             judul={info.judul}
-            ilustrasi={<IlustrasiPapanKlip lebar={84} />}
-            bawah={
-              <View style={{ gap: 10 }}>
-                <View style={styles.columnsBox}>
-                  <Text style={styles.columnsLabel}>Kolom header CSV</Text>
-                  <Text style={styles.columnsMono}>{info.kolom}</Text>
-                </View>
-                <View style={styles.buttonRow}>
-                  <TombolKecil label="Template" onPress={handleDownloadTemplate} />
-                  <TombolKecil label="Contoh Uji" onPress={handleLoadSample} />
-                </View>
-                <TombolTebal label="Pilih CSV" onPress={handlePickCsv} sibuk={picking} />
-              </View>
-            }>
+            ilustrasi={<IlustrasiPapanKlip lebar={84} />}>
             <Text style={styles.guideDesc}>{info.keterangan}</Text>
           </KartuFitur>
 
+          {/* Format kolom + Template / Contoh Uji dalam satu kartu kaca */}
+          <KartuKaca>
+            <Text style={styles.columnsLabel}>Kolom header CSV</Text>
+            <Text style={styles.columnsMono}>{info.kolom}</Text>
+            <View style={styles.garis} />
+            <View style={styles.buttonRow}>
+              <TombolKecil label="Unduh template" onPress={handleDownloadTemplate} />
+              <TombolKecil label="Contoh Uji" onPress={handleLoadSample} />
+            </View>
+          </KartuKaca>
+
+          <TombolTebal label="Pilih CSV" onPress={handlePickCsv} sibuk={picking} />
+
           {/* Daftar Hasil Parse CSV */}
           {activeRows.length === 0 ? (
-            <KartuKosong
-              ringkas
-              judul="Belum ada berkas"
-              pesan={`Unduh ${TEMPLATE_FILENAME[kind]}, isi data, lalu ketuk Pilih CSV. Atau ketuk Contoh Uji untuk mencoba alur Terima / Edit / Tolak.`}
-              ilustrasi={<IlustrasiKosong lebar={72} />}
-            />
+            <Text style={styles.petunjuk}>
+              Isi {TEMPLATE_FILENAME[kind]} lalu ketuk Pilih CSV. Contoh Uji memuat data percobaan untuk mencoba Terima, Edit, dan Tolak.
+            </Text>
           ) : (
             <>
               <JudulBagian
@@ -299,18 +295,11 @@ export default function BulkImportScreen() {
 const styles = StyleSheet.create({
   container: { gap: 14, paddingBottom: 24 },
   guideDesc: { color: Palette.textSecondary, fontSize: 12.5, lineHeight: 18 },
-  columnsBox: {
-    backgroundColor: 'rgba(255, 255, 255, 0.8)',
-    borderColor: Palette.border,
-    borderRadius: 16,
-    borderWidth: 1,
-    gap: 4,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
   columnsLabel: { color: Palette.textMuted, fontSize: 11, fontWeight: '700' },
   columnsMono: { color: Palette.ink, fontFamily: Platform.select({ ios: 'Menlo', default: 'monospace' }), fontSize: 11.5, lineHeight: 17 },
   buttonRow: { flexDirection: 'row', gap: 8 },
+  garis: { backgroundColor: Palette.border, height: 1 },
+  petunjuk: { color: Palette.textMuted, fontSize: 12.5, lineHeight: 18, paddingHorizontal: 4, textAlign: 'center' },
   resetLink: { color: Palette.primary, fontSize: 13, fontWeight: '700' },
   fileCaption: { color: Palette.textMuted, fontSize: 12, marginTop: -8 },
 });

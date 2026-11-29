@@ -388,7 +388,8 @@ const styles = StyleSheet.create({
   stepper: { alignItems: 'center', flexDirection: 'row', gap: 10 },
   stepTombol: { alignItems: 'center', backgroundColor: Palette.lavender, borderRadius: 16, justifyContent: 'center', minHeight: 46, minWidth: 74, paddingHorizontal: 10 },
   stepTeks: { color: Palette.text, fontSize: 13, fontWeight: '700' },
-  stepAngka: { flex: 1, fontSize: 20, fontWeight: '800', textAlign: 'center' },
+  // Sama dengan isian lain (Inter Bold), hanya lebih besar.
+  stepAngka: { flex: 1, fontFamily: 'Inter_700Bold', fontSize: 18, textAlign: 'center' },
   preset: { flexDirection: 'row', gap: 8 },
   presetItem: {
     alignItems: 'center',

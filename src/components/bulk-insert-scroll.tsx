@@ -250,7 +250,6 @@ export function BulkInsertScroll({
           return (
             <View key={`${kind}-${row.rowIndex}`} style={[styles.baris, diterima && !perluEdit && styles.barisSiap, ditolak && styles.barisTolak]}>
               <View style={styles.barisKepala}>
-                <Text style={styles.barisNo}>{row.rowIndex + 1}</Text>
                 <View style={{ flex: 1, gap: 1 }}>
                   <Text style={styles.barisJudul} numberOfLines={1}>
                     {title}
@@ -404,13 +403,13 @@ const styles = StyleSheet.create({
     borderColor: Palette.border,
     borderRadius: 18,
     borderWidth: 1,
-    gap: 10,
-    padding: 13,
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
   },
   barisSiap: { backgroundColor: '#FBEAF8', borderColor: Palette.primary, borderWidth: 1.5 },
   barisTolak: { backgroundColor: '#F3F1F6', opacity: 0.55 },
   barisKepala: { alignItems: 'flex-start', flexDirection: 'row', gap: 10 },
-  barisNo: { color: Palette.textMuted, fontSize: 11, paddingTop: 2, width: 18 },
   barisJudul: { color: Palette.text, fontSize: 14, fontWeight: '700' },
   barisSub: { color: Palette.textSecondary, fontSize: 12 },
   status: { color: Palette.textSecondary, fontSize: 11.5, fontWeight: '700', paddingTop: 2 },
@@ -424,7 +423,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     flex: 1,
     justifyContent: 'center',
-    minHeight: 38,
+    minHeight: 34,
   },
   tombolBarisAktif: { backgroundColor: Palette.ink, borderColor: Palette.ink },
   tombolBarisTeks: { color: Palette.text, fontSize: 12.5, fontWeight: '700' },

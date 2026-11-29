@@ -1,7 +1,7 @@
 import * as Location from 'expo-location';
 import { router, type Href } from 'expo-router';
 import React, { useRef, useState } from 'react';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, StyleSheet, Text, View } from 'react-native';
 
 import { LembarBawah } from '@/components/dashboard/lembar-bawah';
 import { MiniLab } from '@/components/dashboard/ilustrasi-dashboard';
@@ -23,7 +23,7 @@ import {
   UbinAksi,
 } from '@/components/kelola/bagian-kelola';
 import { GridKelas } from '@/components/matkul/lembar-matkul';
-import { TombolTebal } from '@/components/matkul/popup-konfirmasi';
+import { PopupKonfirmasi, TombolTebal } from '@/components/matkul/popup-konfirmasi';
 import { namaLabSingkat } from '@/components/peta/aktivitas-lab';
 import { useToast } from '@/components/toast';
 import { EmptyNote, formatRupiah, GlassCard, Screen, TopBar } from '@/components/ui';
@@ -178,10 +178,11 @@ export default function KelolaLabScreen() {
     try {
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== 'granted') {
-        Alert.alert(
-          'Izin Lokasi Ditolak',
-          'Aplikasi membutuhkan izin lokasi untuk membaca koordinat GPS perangkat.',
-        );
+        setFeedback({
+          type: 'error',
+          title: 'Izin lokasi ditolak',
+          message: 'Aplikasi membutuhkan izin lokasi untuk membaca koordinat GPS perangkat.',
+        });
         return;
       }
 
@@ -196,10 +197,11 @@ export default function KelolaLabScreen() {
       });
     } catch (err: unknown) {
       Logger.error('GEO', 'KELOLA_LAB_GPS', err);
-      Alert.alert(
-        'Gagal Mendeteksi Lokasi',
-        'Pastikan GPS perangkat Anda aktif dan coba kembali.',
-      );
+      setFeedback({
+        type: 'error',
+        title: 'Lokasi tidak terdeteksi',
+        message: 'Pastikan GPS perangkat aktif lalu coba lagi.',
+      });
     } finally {
       setBusy(false);
     }
@@ -635,27 +637,19 @@ export default function KelolaLabScreen() {
         </View>
       </LembarBawah>
 
-      {/* Pop up konfirmasi hapus lab di tengah layar */}
-      <Modal
-        visible={showDeleteConfirm}
-        transparent
-        animationType="fade"
-        statusBarTranslucent
-        onRequestClose={() => setShowDeleteConfirm(false)}>
-        <View style={styles.confirmBackdrop}>
-          <View style={styles.confirmCard}>
-            <IlustrasiLab lebar={110} />
-            <Text style={styles.confirmTitle}>Hapus {selectedLab?.namaLab}?</Text>
-            <Text style={styles.confirmDesc}>
-              Laboratorium hanya bisa dihapus jika tidak sedang dipakai sesi aktif maupun jadwal sesi mendatang.
-            </Text>
-            <View style={styles.confirmAksi}>
-              <TombolTebal label={deleting ? 'Menghapus…' : 'Hapus'} onPress={handleConfirmDelete} sibuk={deleting} />
-              <TombolTebal label="Batal" varian="teks" disabled={deleting} onPress={() => setShowDeleteConfirm(false)} />
-            </View>
-          </View>
-        </View>
-      </Modal>
+      {/* Pop up hapus lab: sama dengan pop up Hapus matkul di Matkul & Kelas */}
+      <PopupKonfirmasi
+        terbuka={showDeleteConfirm}
+        jenis="hapus"
+        judul={`Hapus ${selectedLab?.namaLab ?? 'lab'}?`}
+        pesan="Laboratorium hanya bisa dihapus jika tidak sedang dipakai sesi aktif maupun jadwal sesi mendatang."
+        labelYa="Hapus lab"
+        onYa={() => {
+          setShowDeleteConfirm(false);
+          void handleConfirmDelete();
+        }}
+        onBatal={() => setShowDeleteConfirm(false)}
+      />
     </Screen>
     </KeyboardAvoidingView>
   );
@@ -681,25 +675,4 @@ const styles = StyleSheet.create({
   aksiBawah: { gap: 4, marginTop: 6 },
   lembarIsi: { gap: 12 },
   labelLembar: { color: Palette.textSecondary, fontSize: 12.5, fontWeight: '700' },
-  confirmBackdrop: {
-    alignItems: 'center',
-    backgroundColor: 'rgba(23, 21, 28, 0.45)',
-    flex: 1,
-    justifyContent: 'center',
-    padding: 22,
-  },
-  confirmCard: {
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 28,
-    gap: 6,
-    maxWidth: 380,
-    paddingBottom: 14,
-    paddingHorizontal: 20,
-    paddingTop: 22,
-    width: '100%',
-  },
-  confirmTitle: { color: Palette.text, fontSize: 20, fontWeight: '800', textAlign: 'center' },
-  confirmDesc: { color: Palette.textSecondary, fontSize: 13, lineHeight: 19, textAlign: 'center' },
-  confirmAksi: { alignSelf: 'stretch', gap: 4, marginTop: 10 },
 });
