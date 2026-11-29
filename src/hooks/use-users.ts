@@ -1,16 +1,43 @@
-import { collection, onSnapshot, query, where } from '@react-native-firebase/firestore';
+import {
+  collection,
+  doc,
+  getDocs,
+  onSnapshot,
+  query,
+  where,
+  writeBatch,
+} from '@react-native-firebase/firestore';
 import { useEffect, useState } from 'react';
 
 import { useCurrentUser } from '@/context/auth-context';
-import { db, COLLECTIONS } from '@/services/firebase';
+import { COLLECTIONS, db } from '@/services/firebase';
 import type { User } from '@/types';
-import { isStafLab } from '@/types';
+import { isAsprakLike, isStafLab } from '@/types';
+import {
+  toAuditRows,
+  type BulkDraftRow,
+  type ParsedAsprakPayload,
+  type ParsedPraktikanPayload,
+} from '@/utils/csv';
+import { Logger } from '@/utils/logger';
 
 type PraktikanState = {
   userId: string | null;
   praktikanList: User[];
   loading: boolean;
 };
+
+type AsprakState = {
+  userId: string | null;
+  asprakList: User[];
+  loading: boolean;
+};
+
+function todayYmd(): string {
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
 
 export function usePraktikanList() {
   const currentUser = useCurrentUser();
@@ -22,8 +49,7 @@ export function usePraktikanList() {
   });
 
   useEffect(() => {
-    // Sesuai firestore.rules: Hanya asisten yang berhak membaca daftar semua user praktikan.
-    // Jangan setState di dalam effect; nilai kosong diturunkan saat return.
+    // Sesuai firestore.rules: Hanya staf lab yang berhak membaca daftar semua user praktikan.
     if (!currentUser || !isStafLab(currentUser.role)) return;
 
     const q = query(collection(db, COLLECTIONS.users), where('role', '==', 'praktikan'));
@@ -31,21 +57,26 @@ export function usePraktikanList() {
       q,
       (snapshot) => {
         const users: User[] = [];
-        snapshot?.forEach((doc) => {
-          const data = doc.data();
+        snapshot?.forEach((docSnap) => {
+          const data = (docSnap.data() ?? {}) as Record<string, unknown>;
           users.push({
-            id: doc.id,
-            nama: data.nama ?? '',
-            nim: data.nim ?? '',
+            id: docSnap.id,
+            nama: typeof data.nama === 'string' ? data.nama : '',
+            nim: typeof data.nim === 'string' ? data.nim : '',
             role: 'praktikan',
-            email: data.email ?? '',
+            email: typeof data.email === 'string' ? data.email : '',
             kelas: typeof data.kelas === 'string' ? data.kelas : undefined,
+            kelasKuliah: typeof data.kelasKuliah === 'string' ? data.kelasKuliah : undefined,
+            kelasPraktikum:
+              data.kelasPraktikum && typeof data.kelasPraktikum === 'object'
+                ? (data.kelasPraktikum as Record<string, string>)
+                : undefined,
           });
         });
         setState({ userId: currentUser.id, praktikanList: users, loading: false });
       },
       (error) => {
-        console.error('Gagal mengambil daftar praktikan:', error);
+        Logger.error('FIRESTORE', 'USE_PRAKTIKAN_LIST', error);
         setState({ userId: currentUser.id, praktikanList: [], loading: false });
       },
     );
@@ -58,5 +89,213 @@ export function usePraktikanList() {
   return {
     praktikanList: isSynced ? state.praktikanList : [],
     loading: canRead ? (isSynced ? state.loading : true) : false,
+  };
+}
+
+export function useAsprakList() {
+  const currentUser = useCurrentUser();
+  const canRead = isStafLab(currentUser?.role);
+  const [state, setState] = useState<AsprakState>({
+    userId: null,
+    asprakList: [],
+    loading: true,
+  });
+
+  useEffect(() => {
+    if (!currentUser || !isStafLab(currentUser.role)) return;
+
+    const unsubscribe = onSnapshot(
+      collection(db, COLLECTIONS.users),
+      (snapshot) => {
+        const list: User[] = [];
+        snapshot?.forEach((docSnap) => {
+          const data = (docSnap.data() ?? {}) as Record<string, unknown>;
+          const role = typeof data.role === 'string' ? data.role : 'praktikan';
+          if (!isAsprakLike(role as User['role'])) return;
+          list.push({
+            id: docSnap.id,
+            nama: typeof data.nama === 'string' ? data.nama : '',
+            nim: typeof data.nim === 'string' ? data.nim : '',
+            role: role === 'asisten' ? 'asisten' : 'asprak',
+            email: typeof data.email === 'string' ? data.email : '',
+            kelas: typeof data.kelas === 'string' ? data.kelas : undefined,
+            labIds: Array.isArray(data.labIds)
+              ? data.labIds.filter((x): x is string => typeof x === 'string')
+              : undefined,
+          });
+        });
+        list.sort((a, b) => a.nama.localeCompare(b.nama));
+        setState({ userId: currentUser.id, asprakList: list, loading: false });
+      },
+      (error) => {
+        Logger.error('FIRESTORE', 'USE_ASPRAK_LIST', error);
+        setState({ userId: currentUser.id, asprakList: [], loading: false });
+      },
+    );
+
+    return () => unsubscribe();
+  }, [currentUser]);
+
+  const isSynced = canRead && state.userId === currentUser?.id;
+
+  return {
+    asprakList: isSynced ? state.asprakList : [],
+    loading: canRead ? (isSynced ? state.loading : true) : false,
+  };
+}
+
+/**
+ * Bulk Insert Praktikan / Asprak dari CSV oleh Aslab (SRS4-01 Bab 5.1):
+ * - Jika NIM sudah terdaftar di koleksi `users`, perbarui dokumen tersebut tanpa menduplikasi.
+ * - Jika belum, buat dokumen deterministik `praktikan-{nim}` atau `asprak-{nim}`.
+ * - Untuk praktikan baru/terupdate, sinkronkan ke `pesertaIds` sesi mendatang (`status == 'belum_dibuka'`).
+ * - Catat dokumen audit ke koleksi `bulkImports`.
+ */
+export async function bulkSaveUsers<K extends 'praktikan' | 'asprak'>(
+  kind: K,
+  rows: BulkDraftRow<K>[],
+  aslabUid: string,
+): Promise<{ savedCount: number; syncedSessionCount: number; importId: string }> {
+  const selectedRows = rows.filter(
+    (r) => r.valid && (r.decision === 'accepted' || r.decision === 'edited'),
+  );
+  if (selectedRows.length === 0) {
+    throw new Error(
+      `Pilih minimal satu baris ${kind === 'praktikan' ? 'praktikan' : 'asprak'} yang valid untuk disimpan.`,
+    );
+  }
+
+  // Petakan NIM yang sudah ada di koleksi users agar rekonsiliasi tidak membuat dokumen ganda
+  const existingUsersSnap = await getDocs(collection(db, COLLECTIONS.users));
+  const docIdByNim = new Map<string, string>();
+  const existingDataById = new Map<string, Record<string, unknown>>();
+  existingUsersSnap.forEach((docSnap) => {
+    const d = (docSnap.data() ?? {}) as Record<string, unknown>;
+    existingDataById.set(docSnap.id, d);
+    if (typeof d.nim === 'string' && d.nim.trim()) {
+      docIdByNim.set(d.nim.trim(), docSnap.id);
+    }
+  });
+
+  type PendingOp = {
+    ref: ReturnType<typeof doc>;
+    data: Record<string, unknown>;
+    merge: boolean;
+  };
+  const ops: PendingOp[] = [];
+  const kelasToAddedUids = new Map<string, string[]>();
+
+  for (const row of selectedRows) {
+    if (kind === 'praktikan') {
+      const p = row.payload as ParsedPraktikanPayload;
+      const targetId = docIdByNim.get(p.nim) ?? `praktikan-${p.nim}`;
+      const existing = existingDataById.get(targetId);
+      const kelasKuliah = p.kelas.slice(0, 1);
+
+      ops.push({
+        ref: doc(db, COLLECTIONS.users, targetId),
+        data: {
+          id: targetId,
+          nama: p.nama,
+          nim: p.nim,
+          role: 'praktikan',
+          email: p.email,
+          kelas: p.kelas,
+          kelasKuliah,
+          ...(existing ? {} : { pushTokens: [] }),
+        },
+        merge: true,
+      });
+
+      const list = kelasToAddedUids.get(p.kelas) ?? [];
+      list.push(targetId);
+      kelasToAddedUids.set(p.kelas, list);
+    } else {
+      const p = row.payload as ParsedAsprakPayload;
+      const targetId = docIdByNim.get(p.nim) ?? `asprak-${p.nim}`;
+      const existing = existingDataById.get(targetId);
+      const prevLabIds = Array.isArray(existing?.labIds)
+        ? (existing.labIds as unknown[]).filter((x): x is string => typeof x === 'string')
+        : [];
+      const mergedLabIds = Array.from(new Set([...prevLabIds, p.labId]));
+
+      ops.push({
+        ref: doc(db, COLLECTIONS.users, targetId),
+        data: {
+          id: targetId,
+          nama: p.nama,
+          nim: p.nim,
+          role: 'asprak',
+          email: p.email,
+          kelas: p.kelas,
+          labIds: mergedLabIds,
+          aslabParentId: aslabUid,
+          ...(existing ? {} : { pushTokens: [] }),
+        },
+        merge: true,
+      });
+    }
+  }
+
+  // Sinkronkan praktikan ke pesertaIds sesi masa depan ('belum_dibuka') kelas terkait
+  let syncedSessionCount = 0;
+  if (kind === 'praktikan' && kelasToAddedUids.size > 0) {
+    const hariIni = todayYmd();
+    const sessionsSnap = await getDocs(
+      query(collection(db, COLLECTIONS.sessions), where('status', '==', 'belum_dibuka')),
+    );
+
+    sessionsSnap.forEach((docSnap) => {
+      const d = (docSnap.data() ?? {}) as Record<string, unknown>;
+      if (d.diarsipkan === true) return;
+      const tanggal = typeof d.tanggal === 'string' ? d.tanggal : '';
+      const kelasLab = typeof d.kelasLab === 'string' ? d.kelasLab.trim().toUpperCase() : '';
+      if (!tanggal || tanggal < hariIni) return;
+
+      const addedUids = kelasToAddedUids.get(kelasLab);
+      if (!addedUids || addedUids.length === 0) return;
+
+      const currentPeserta = Array.isArray(d.pesertaIds)
+        ? d.pesertaIds.filter((x): x is string => typeof x === 'string')
+        : [];
+      const merged = Array.from(new Set([...currentPeserta, ...addedUids]));
+      if (merged.length !== currentPeserta.length) {
+        ops.push({
+          ref: doc(db, COLLECTIONS.sessions, docSnap.id),
+          data: { pesertaIds: merged, updatedAt: new Date().toISOString() },
+          merge: true,
+        });
+        syncedSessionCount += 1;
+      }
+    });
+  }
+
+  const CHUNK = 400;
+  for (let start = 0; start < ops.length; start += CHUNK) {
+    const batch = writeBatch(db);
+    ops.slice(start, start + CHUNK).forEach((op) => {
+      batch.set(op.ref, op.data, { merge: op.merge });
+    });
+    await batch.commit();
+  }
+
+  const importId = `bulk-${kind}-${Date.now()}`;
+  const auditBatch = writeBatch(db);
+  auditBatch.set(doc(db, COLLECTIONS.bulkImports, importId), {
+    id: importId,
+    kind,
+    createdBy: aslabUid,
+    createdAt: new Date().toISOString(),
+    totalRow: rows.length,
+    diterima: selectedRows.length,
+    ditolak: rows.length - selectedRows.length,
+    rows: toAuditRows(rows),
+  });
+  await auditBatch.commit();
+
+  return {
+    savedCount: selectedRows.length,
+    syncedSessionCount,
+    importId,
   };
 }

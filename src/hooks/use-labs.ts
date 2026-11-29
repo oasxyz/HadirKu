@@ -11,11 +11,13 @@ import {
   setDoc,
   updateDoc,
   where,
+  writeBatch,
 } from '@react-native-firebase/firestore';
 
 import { DAFTAR_KELAS } from '@/constants/kelas';
 import { COLLECTIONS, db } from '@/services/firebase';
 import type { Lab } from '@/types';
+import { toAuditRows, type BulkDraftRow } from '@/utils/csv';
 import { Logger } from '@/utils/logger';
 
 export const DEFAULT_GRACE_PERIOD_MENIT = 15;
@@ -307,6 +309,84 @@ export function useLabs() {
     await deleteDoc(doc(db, COLLECTIONS.labs, labId));
   }
 
+  /**
+   * Menyimpan banyak laboratorium hasil Bulk Import CSV dalam writeBatch terukur
+   * sekaligus mencatat log audit ke koleksi `bulkImports` (SRS4-01).
+   */
+  async function bulkSaveLabs(
+    rows: BulkDraftRow<'lab'>[],
+    aslabUid: string,
+    updatedBy?: string,
+  ): Promise<{ savedCount: number; importId: string }> {
+    const selectedRows = rows.filter(
+      (r) => r.valid && (r.decision === 'accepted' || r.decision === 'edited'),
+    );
+    if (selectedRows.length === 0) {
+      throw new Error('Pilih minimal satu baris laboratorium yang valid untuk disimpan.');
+    }
+
+    // Pastikan tidak menimpa lab yang sedang memiliki sesi dibuka
+    const activeSnap = await getDocs(
+      query(collection(db, COLLECTIONS.sessions), where('status', '==', 'dibuka')),
+    );
+    const activeLabIds = new Set<string>();
+    activeSnap.forEach((docSnap) => {
+      const labId = docSnap.data()?.labId;
+      if (typeof labId === 'string') activeLabIds.add(labId);
+    });
+
+    const blocked = selectedRows.find((r) => activeLabIds.has(r.payload.id));
+    if (blocked) {
+      throw new Error(
+        `Lab "${blocked.payload.namaLab}" tidak dapat ditimpa karena sedang ada sesi dibuka.`,
+      );
+    }
+
+    const CHUNK = 400;
+    for (let start = 0; start < selectedRows.length; start += CHUNK) {
+      const batch = writeBatch(db);
+      selectedRows.slice(start, start + CHUNK).forEach((row) => {
+        const p = row.payload;
+        batch.set(
+          doc(db, COLLECTIONS.labs, p.id),
+          {
+            id: p.id,
+            namaLab: p.namaLab,
+            deskripsi: p.deskripsi,
+            latitude: p.latitude,
+            longitude: p.longitude,
+            radiusMeter: p.radiusMeter,
+            gracePeriodMenit: p.gracePeriodMenit,
+            dendaPerKelambatan: p.dendaNominal,
+            dendaNominal: p.dendaNominal,
+            subKelas: bersihkanSubKelas(p.subKelas),
+            aslabId: aslabUid,
+            updatedBy: updatedBy ?? aslabUid,
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true },
+        );
+      });
+      await batch.commit();
+    }
+
+    const importId = `bulk-lab-${Date.now()}`;
+    const auditBatch = writeBatch(db);
+    auditBatch.set(doc(db, COLLECTIONS.bulkImports, importId), {
+      id: importId,
+      kind: 'lab',
+      createdBy: aslabUid,
+      createdAt: new Date().toISOString(),
+      totalRow: rows.length,
+      diterima: selectedRows.length,
+      ditolak: rows.length - selectedRows.length,
+      rows: toAuditRows(rows),
+    });
+    await auditBatch.commit();
+
+    return { savedCount: selectedRows.length, importId };
+  }
+
   return {
     labs,
     loading,
@@ -314,5 +394,6 @@ export function useLabs() {
     createLab,
     updateLab,
     deleteLab,
+    bulkSaveLabs,
   };
 }
