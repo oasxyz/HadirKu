@@ -130,10 +130,12 @@ export default function MatkulDetailScreen() {
           setKelasDipilihId(null);
           setDisorot(id);
         }}
-        onTutupKelas={async () => {
+        onTutupKelas={() => {
           if (!kelasDipilih) return;
-          await jalankan(() => tutupKelas(kelasDipilih.id), 'Sesi lama tetap tersimpan.', `Kelas ${kelasDipilih.kelasLab} ditutup`);
+          const { id, kelasLab } = kelasDipilih;
+          // Lembar ditutup dulu supaya toast (berhasil atau gagal) terlihat.
           setKelasDipilihId(null);
+          jalankan(() => tutupKelas(id), 'Sesi lama tetap tersimpan.', `Kelas ${kelasLab} ditutup`).catch(() => undefined);
         }}
       />
 
@@ -149,10 +151,11 @@ export default function MatkulDetailScreen() {
           setUbahMatkul(false);
           router.replace(`/matkul/${encodeURIComponent(baru)}` as Href);
         }}
-        onHapus={async () => {
-          await jalankan(() => hapusMatkul(matkul.kelas), 'Sesi lama tetap tersimpan.', `${matkul.nama} dihapus`);
+        onHapus={() => {
+          const { nama: namaMatkul, kelas: kelasMatkul } = matkul;
           setUbahMatkul(false);
           router.back();
+          jalankan(() => hapusMatkul(kelasMatkul), 'Sesi lama tetap tersimpan.', `${namaMatkul} dihapus`).catch(() => undefined);
         }}
       />
 

@@ -1,10 +1,11 @@
 // Matkul & Kelas (PIC B — Annis): lembar dari bawah untuk aslab.
-// - LembarKelas: lab bawaan + asprak pengampu (boleh lebih dari satu) + tutup kelas.
-// - LembarUbahMatkul: ganti nama atau hapus mata praktikum.
+// - LembarKelas: lab bawaan + asprak pengampu (boleh lebih dari satu) + tutup kelas (pop up gembok).
+// - LembarUbahMatkul: ganti nama atau hapus mata praktikum (pop up papan klip).
 // - LembarKelasBaru: buka kelas baru di matkul yang sudah ada.
 import { Ionicons } from '@expo/vector-icons';
-import { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 
 import { LembarBawah } from '@/components/dashboard/lembar-bawah';
 import { Palette } from '@/constants/theme';
@@ -12,49 +13,24 @@ import { DAFTAR_KELAS } from '@/constants/kelas';
 import type { Kelas, Lab, User } from '@/types';
 import { namaLabSingkat } from '@/components/peta/aktivitas-lab';
 
-export function TombolHitam({
-  label,
-  onPress,
-  disabled = false,
-  sibuk = false,
-}: {
-  label: string;
-  onPress: () => void;
-  disabled?: boolean;
-  sibuk?: boolean;
-}) {
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled || sibuk}
-      accessibilityRole="button"
-      style={({ pressed }) => [styles.hitam, (disabled || sibuk) && { opacity: 0.4 }, pressed && styles.ditekan]}>
-      {sibuk ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.hitamTeks}>{label}</Text>}
-    </Pressable>
-  );
+import { PopupKonfirmasi, TombolTebal } from './popup-konfirmasi';
+
+/** Tombol utama Matkul & Kelas (hitam, bergaya tebal). */
+export function TombolHitam(props: { label: string; onPress: () => void; disabled?: boolean; sibuk?: boolean }) {
+  return <TombolTebal {...props} />;
 }
 
-function TombolGaris({ label, onPress }: { label: string; onPress: () => void }) {
+/** Bulatan centang di kanan baris asprak; memantul saat dicentang. */
+function Centang({ aktif }: { aktif: boolean }) {
+  const skala = useSharedValue(1);
+  useEffect(() => {
+    if (aktif) skala.set(withSequence(withTiming(0.4, { duration: 0 }), withSpring(1, { damping: 8, stiffness: 320 })));
+  }, [aktif, skala]);
+  const gaya = useAnimatedStyle(() => ({ transform: [{ scale: skala.get() }] }));
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => [styles.garis, pressed && styles.ditekan]}>
-      <Text style={styles.garisTeks}>{label}</Text>
-    </Pressable>
-  );
-}
-
-function Konfirmasi({ pesan, label, onYa, onBatal }: { pesan: string; label: string; onYa: () => void; onBatal: () => void }) {
-  return (
-    <View style={styles.konfirm}>
-      <Text style={styles.konfirmTeks}>{pesan}</Text>
-      <View style={styles.konfirmBaris}>
-        <View style={{ flex: 1 }}>
-          <TombolGaris label="Batal" onPress={onBatal} />
-        </View>
-        <View style={{ flex: 1 }}>
-          <TombolHitam label={label} onPress={onYa} />
-        </View>
-      </View>
-    </View>
+    <Animated.View style={[styles.bulat, aktif && styles.bulatAktif, gaya]}>
+      {aktif ? <Ionicons name="checkmark" size={15} color="#FFFFFF" /> : null}
+    </Animated.View>
   );
 }
 
@@ -79,7 +55,8 @@ export function LembarKelas({
   asprakList: User[];
   onTutup: () => void;
   onSimpan: (data: { labId: string | null; asprakIds: string[] }) => Promise<void>;
-  onTutupKelas: () => Promise<void>;
+  /** Dipanggil setelah animasi pop up selesai: tutup lembar lalu hapus kelas. */
+  onTutupKelas: () => void;
 }) {
   // Kunci dengan id kelas: isian diatur ulang setiap lembar dibuka untuk kelas lain.
   return kelas ? (
@@ -111,7 +88,7 @@ function IsiLembarKelas({
   asprakList: User[];
   onTutup: () => void;
   onSimpan: (data: { labId: string | null; asprakIds: string[] }) => Promise<void>;
-  onTutupKelas: () => Promise<void>;
+  onTutupKelas: () => void;
 }) {
   const [labId, setLabId] = useState<string | null>(kelas.labId ?? null);
   const [asprakIds, setAsprakIds] = useState<string[]>(kelas.asprakIds);
@@ -136,8 +113,13 @@ function IsiLembarKelas({
   }
 
   return (
-    <LembarBawah terbuka onTutup={onTutup} judul={`${kelas.praktikum} · ${kelas.kelasLab}`} sub="Peserta mengikuti kelas di profil praktikan (Distribusi Praktikan)">
-      <Text style={styles.blok}>Laboratorium</Text>
+    <LembarBawah
+      terbuka
+      onTutup={onTutup}
+      judul={kelas.praktikum}
+      sub="Peserta diatur lewat Distribusi Praktikan"
+      lencana={kelas.kelasLab}>
+      <Text style={styles.blok}>Lab bawaan</Text>
       <View style={styles.seg}>
         {labs.map((l) => {
           const aktif = l.id === labId;
@@ -157,42 +139,50 @@ function IsiLembarKelas({
         })}
       </View>
 
-      <Text style={styles.blok}>Asprak pengampu (boleh lebih dari satu)</Text>
+      <Text style={styles.blok}>Asprak pengampu</Text>
       {asprakList.length === 0 ? <Text style={styles.kosong}>Belum ada akun asprak. Tambahkan lewat Bulk Import.</Text> : null}
-      {asprakList.map((a) => {
-        const dipilih = asprakIds.includes(a.id);
-        return (
-          <Pressable
-            key={a.id}
-            onPress={() => setAsprakIds(dipilih ? asprakIds.filter((x) => x !== a.id) : [...asprakIds, a.id])}
-            accessibilityRole="checkbox"
-            accessibilityState={{ checked: dipilih }}
-            style={[styles.cek, dipilih && styles.cekAktif]}>
-            <View style={[styles.kotak, dipilih && styles.kotakAktif]}>
-              {dipilih ? <Ionicons name="checkmark" size={14} color="#FFFFFF" /> : null}
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.cekJudul}>{a.nama}</Text>
-              <Text style={styles.cekSub} numberOfLines={2}>
-                {ampuanLain(kelasSemua, a.id, kelas.id)}
-              </Text>
-            </View>
-          </Pressable>
-        );
-      })}
+      <View style={{ gap: 10 }}>
+        {asprakList.map((a) => {
+          const dipilih = asprakIds.includes(a.id);
+          return (
+            <Pressable
+              key={a.id}
+              onPress={() => setAsprakIds(dipilih ? asprakIds.filter((x) => x !== a.id) : [...asprakIds, a.id])}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: dipilih }}
+              style={({ pressed }) => [styles.ubin, dipilih && styles.ubinAktif, pressed && styles.ubinDitekan]}>
+              <View style={{ flex: 1, gap: 1 }}>
+                <Text style={styles.ubinJudul} numberOfLines={1}>
+                  {a.nama}
+                </Text>
+                <Text style={styles.ubinSub} numberOfLines={1}>
+                  {ampuanLain(kelasSemua, a.id, kelas.id)}
+                </Text>
+              </View>
+              <Centang aktif={dipilih} />
+            </Pressable>
+          );
+        })}
+      </View>
       <Text style={styles.catatan}>{catatan}</Text>
 
-      <TombolHitam label="Simpan kelas" onPress={simpan} sibuk={sibuk} />
-      {konfirm ? (
-        <Konfirmasi
-          pesan={`Tutup kelas ${kelas.kelasLab}? Sesi dan riwayat lama tetap tersimpan, tetapi kelas ini tidak bisa dipilih untuk sesi baru.`}
-          label="Tutup kelas"
-          onYa={onTutupKelas}
-          onBatal={() => setKonfirm(false)}
-        />
-      ) : (
-        <TombolGaris label="Tutup kelas ini" onPress={() => setKonfirm(true)} />
-      )}
+      <View style={styles.aksi}>
+        <TombolTebal label="Simpan kelas" onPress={simpan} sibuk={sibuk} />
+        <TombolTebal label="Tutup kelas ini" varian="teks" onPress={() => setKonfirm(true)} />
+      </View>
+
+      <PopupKonfirmasi
+        terbuka={konfirm}
+        jenis="kunci"
+        judul={`Tutup kelas ${kelas.kelasLab}?`}
+        pesan="Sesi dan riwayat lama tetap tersimpan. Kelas ini tidak bisa dipilih lagi untuk sesi baru."
+        labelYa="Tutup kelas"
+        onYa={() => {
+          setKonfirm(false);
+          onTutupKelas();
+        }}
+        onBatal={() => setKonfirm(false)}
+      />
     </LembarBawah>
   );
 }
@@ -212,7 +202,8 @@ export function LembarUbahMatkul({
   namaLain: string[];
   onTutup: () => void;
   onSimpanNama: (nama: string) => Promise<void>;
-  onHapus: () => Promise<void>;
+  /** Dipanggil setelah animasi pop up selesai: kembali ke daftar lalu hapus. */
+  onHapus: () => void;
 }) {
   const [nama, setNama] = useState(namaAwal);
   const [konfirm, setKonfirm] = useState(false);
@@ -225,7 +216,7 @@ export function LembarUbahMatkul({
       <Text style={styles.blok}>Nama mata praktikum</Text>
       <TextInput value={nama} onChangeText={setNama} style={styles.input} placeholderTextColor={Palette.textMuted} />
       {duplikat ? <Text style={styles.galat}>Nama ini sudah dipakai mata praktikum lain.</Text> : null}
-      <TombolHitam
+      <TombolTebal
         label="Simpan nama"
         disabled={!bersih || bersih === namaAwal || duplikat}
         sibuk={sibuk}
@@ -238,16 +229,19 @@ export function LembarUbahMatkul({
           }
         }}
       />
-      {konfirm ? (
-        <Konfirmasi
-          pesan={`Hapus ${namaAwal} beserta ${jumlahKelas} kelasnya? Sesi dan riwayat lama tetap tersimpan.`}
-          label="Hapus"
-          onYa={onHapus}
-          onBatal={() => setKonfirm(false)}
-        />
-      ) : (
-        <TombolGaris label="Hapus mata praktikum" onPress={() => setKonfirm(true)} />
-      )}
+      <TombolTebal label="Hapus mata praktikum" varian="teks" onPress={() => setKonfirm(true)} />
+      <PopupKonfirmasi
+        terbuka={konfirm}
+        jenis="hapus"
+        judul={`Hapus ${namaAwal}?`}
+        pesan={`${jumlahKelas} kelasnya ikut dihapus. Sesi dan riwayat lama tetap tersimpan.`}
+        labelYa="Hapus matkul"
+        onYa={() => {
+          setKonfirm(false);
+          onHapus();
+        }}
+        onBatal={() => setKonfirm(false)}
+      />
     </LembarBawah>
   );
 }
@@ -272,7 +266,7 @@ export function LembarKelasBaru({
       <Text style={styles.blok}>Pilih kelas</Text>
       <GridKelas pilihan={pilih ? [pilih] : []} nonaktif={sudahAda} onTekan={(k) => setPilih(k)} />
       <Text style={styles.catatan}>Kelas yang sudah dibuka tidak bisa dipilih lagi.</Text>
-      <TombolHitam
+      <TombolTebal
         label={pilih ? `Buka kelas ${pilih}` : 'Pilih kelas dulu'}
         disabled={!pilih}
         sibuk={sibuk}
@@ -322,39 +316,12 @@ export function GridKelas({
   );
 }
 
+/** Abu keunguan untuk garis dan bibir bawah ubin. */
+const GARIS_UBIN = '#E2DCEB';
+
 const styles = StyleSheet.create({
-  ditekan: { transform: [{ scale: 0.98 }] },
-  hitam: {
-    alignItems: 'center',
-    backgroundColor: Palette.ink,
-    borderRadius: 999,
-    justifyContent: 'center',
-    marginTop: 4,
-    minHeight: 50,
-    paddingHorizontal: 18,
-  },
-  hitamTeks: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
-  garis: {
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    borderColor: Palette.border,
-    borderRadius: 999,
-    borderWidth: 1,
-    justifyContent: 'center',
-    minHeight: 46,
-  },
-  garisTeks: { color: Palette.text, fontSize: 14, fontWeight: '700' },
-  konfirm: {
-    backgroundColor: '#FFFFFF',
-    borderColor: Palette.ink,
-    borderRadius: 18,
-    borderWidth: 1.5,
-    gap: 10,
-    padding: 14,
-  },
-  konfirmTeks: { color: Palette.text, fontSize: 13, lineHeight: 19 },
-  konfirmBaris: { flexDirection: 'row', gap: 8 },
-  blok: { color: Palette.text, fontSize: 14, fontWeight: '700', marginTop: 6 },
+  aksi: { gap: 4, marginTop: 10 },
+  blok: { color: Palette.textSecondary, fontSize: 13, fontWeight: '700', marginTop: 10 },
   kosong: { color: Palette.textMuted, fontSize: 13 },
   catatan: { color: Palette.textSecondary, fontSize: 12, lineHeight: 17 },
   galat: { color: Palette.danger, fontSize: 12 },
@@ -371,31 +338,34 @@ const styles = StyleSheet.create({
   segAktif: { backgroundColor: Palette.ink },
   segTeks: { color: Palette.textSecondary, fontSize: 13, fontWeight: '700' },
   segTeksAktif: { color: '#FFFFFF' },
-  cek: {
+  ubin: {
     alignItems: 'center',
     backgroundColor: '#FFFFFF',
-    borderColor: Palette.border,
+    borderColor: GARIS_UBIN,
     borderRadius: 18,
-    borderWidth: 1,
+    borderWidth: 2,
+    boxShadow: `0 3px 0 ${GARIS_UBIN}`,
     flexDirection: 'row',
     gap: 12,
-    minHeight: 56,
+    marginBottom: 3,
+    minHeight: 58,
     paddingHorizontal: 14,
-    paddingVertical: 12,
+    paddingVertical: 10,
   },
-  cekAktif: { backgroundColor: '#FBEAF8', borderColor: Palette.primary, borderWidth: 1.5 },
-  kotak: {
+  ubinAktif: { borderColor: Palette.ink, boxShadow: `0 3px 0 ${Palette.ink}` },
+  ubinDitekan: { boxShadow: '0 0 0 #000000', transform: [{ translateY: 3 }] },
+  ubinJudul: { color: Palette.text, fontSize: 14, fontWeight: '700' },
+  ubinSub: { color: Palette.textMuted, fontSize: 11.5, fontWeight: '500' },
+  bulat: {
     alignItems: 'center',
-    borderColor: Palette.border,
-    borderRadius: 6,
+    borderColor: GARIS_UBIN,
+    borderRadius: 13,
     borderWidth: 2,
-    height: 22,
+    height: 26,
     justifyContent: 'center',
-    width: 22,
+    width: 26,
   },
-  kotakAktif: { backgroundColor: Palette.primary, borderColor: Palette.primary },
-  cekJudul: { color: Palette.text, fontSize: 14, fontWeight: '700' },
-  cekSub: { color: Palette.textMuted, fontSize: 11.5 },
+  bulatAktif: { backgroundColor: Palette.ink, borderColor: Palette.ink },
   input: {
     backgroundColor: '#FFFFFF',
     borderColor: Palette.border,

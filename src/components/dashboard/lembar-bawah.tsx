@@ -2,8 +2,8 @@
 // - LembarAsprak: daftar asprak, yang sedang mengajar di atas (hanya baca).
 // Dibuat dengan Modal bawaan supaya tidak menambah paket baru.
 import { Ionicons } from '@expo/vector-icons';
-import { useEffect, type ReactNode } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Keyboard, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -17,18 +17,21 @@ export function LembarBawah({
   onTutup,
   judul,
   sub,
+  lencana,
   children,
 }: {
   terbuka: boolean;
   onTutup: () => void;
   judul: string;
   sub: string;
+  /** Kode pendek di kotak hitam sebelah judul, mis. kode kelas "D1". */
+  lencana?: string;
   children: ReactNode;
 }) {
   return (
     <Modal visible={terbuka} transparent animationType="fade" onRequestClose={onTutup} statusBarTranslucent>
       {terbuka ? (
-        <IsiLembar onTutup={onTutup} judul={judul} sub={sub}>
+        <IsiLembar onTutup={onTutup} judul={judul} sub={sub} lencana={lencana}>
           {children}
         </IsiLembar>
       ) : null}
@@ -38,7 +41,19 @@ export function LembarBawah({
 
 // Animasi masuk memakai transform (bukan layout animation `entering`): layout animation di dalam
 // Modal membuat area sentuh tombol bergeser sehingga terasa susah dipencet.
-function IsiLembar({ onTutup, judul, sub, children }: { onTutup: () => void; judul: string; sub: string; children: ReactNode }) {
+function IsiLembar({
+  onTutup,
+  judul,
+  sub,
+  lencana,
+  children,
+}: {
+  onTutup: () => void;
+  judul: string;
+  sub: string;
+  lencana?: string;
+  children: ReactNode;
+}) {
   const insets = useSafeAreaInsets();
   const kurangiGerak = useReducedMotion();
   const geser = useSharedValue(kurangiGerak ? 0 : 480);
@@ -47,12 +62,38 @@ function IsiLembar({ onTutup, judul, sub, children }: { onTutup: () => void; jud
   }, [geser]);
   const gayaGeser = useAnimatedStyle(() => ({ transform: [{ translateY: geser.get() }] }));
 
+  // Modal tidak ikut mengecil saat keyboard muncul (Android edge-to-edge dan iOS), jadi lembar
+  // dinaikkan sendiri setinggi keyboard supaya kolom isian tidak tertutup.
+  const { height: tinggiLayar } = useWindowDimensions();
+  const [tinggiKeyboard, setTinggiKeyboard] = useState(0);
+  useEffect(() => {
+    const ios = Platform.OS === 'ios';
+    const muncul = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', (e) =>
+      setTinggiKeyboard(e.endCoordinates.height),
+    );
+    const hilang = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', () => setTinggiKeyboard(0));
+    return () => {
+      muncul.remove();
+      hilang.remove();
+    };
+  }, []);
+  const posisiKeyboard = tinggiKeyboard
+    ? { bottom: tinggiKeyboard, paddingBottom: 18, maxHeight: (tinggiLayar - tinggiKeyboard - insets.top) * 0.95 }
+    : { paddingBottom: insets.bottom + 18 };
+
   return (
     <>
       <Pressable style={styles.latar} onPress={onTutup} accessibilityLabel="Tutup" />
-      <Animated.View style={[styles.lembar, { paddingBottom: insets.bottom + 18 }, gayaGeser]}>
+      <Animated.View style={[styles.lembar, posisiKeyboard, gayaGeser]}>
         <View style={styles.pegangan} />
         <View style={styles.kepala}>
+          {lencana ? (
+            <View style={styles.lencana}>
+              <Text style={styles.lencanaTeks} numberOfLines={1} adjustsFontSizeToFit>
+                {lencana}
+              </Text>
+            </View>
+          ) : null}
           <View style={{ flex: 1 }}>
             <Text style={styles.judul}>{judul}</Text>
             <Text style={styles.sub}>{sub}</Text>
@@ -116,6 +157,18 @@ export function LembarAsprak({
 }
 
 const styles = StyleSheet.create({
+  lencana: {
+    alignItems: 'center',
+    backgroundColor: Palette.ink,
+    borderRadius: 16,
+    boxShadow: '0 4px 0 #000000',
+    height: 48,
+    justifyContent: 'center',
+    marginBottom: 4,
+    paddingHorizontal: 4,
+    width: 48,
+  },
+  lencanaTeks: { color: '#FFFFFF', fontSize: 18, fontWeight: '800' },
   latar: { backgroundColor: 'rgba(23, 21, 28, 0.32)', bottom: 0, left: 0, position: 'absolute', right: 0, top: 0 },
   lembar: {
     backgroundColor: '#F7F6FB',

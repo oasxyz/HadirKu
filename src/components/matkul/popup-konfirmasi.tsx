@@ -1,0 +1,307 @@
+// Matkul & Kelas (PIC B — Annis): pop up konfirmasi di tengah layar untuk aksi yang menutup/menghapus.
+// - jenis "kunci" (Tutup kelas): gembok naik dari bawah, gagangnya turun "klik", lalu jatuh lagi.
+// - jenis "hapus" (Hapus matkul): papan klip miring lalu jatuh keluar.
+// Animasi berjalan dulu sampai selesai, baru onYa dipanggil. Penulisan Firestore dilakukan pemanggil
+// setelah itu: dokumen yang dihapus langsung hilang dari snapshot lokal, jadi kalau ditulis lebih dulu
+// lembar dan pop up ikut hilang di tengah animasi.
+// Semua gerak memakai transform (tidak memakai layout animation `entering`) supaya area sentuh di
+// dalam Modal tetap tepat. Ilustrasi ditumpuk per lapisan seperti components/ilustrasi.tsx.
+import { useEffect, useState, type ReactNode } from 'react';
+import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated, {
+  Easing,
+  Extrapolation,
+  interpolate,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withSequence,
+  withSpring,
+  withTiming,
+  type SharedValue,
+} from 'react-native-reanimated';
+import Svg, { Circle, Ellipse, Path, Rect } from 'react-native-svg';
+
+import { Palette } from '@/constants/theme';
+
+type Jenis = 'kunci' | 'hapus';
+
+const LEBAR = 150;
+const VB: [number, number] = [120, 90];
+const S = LEBAR / VB[0];
+const TINGGI = VB[1] * S;
+const LAMA: Record<Jenis, number> = { kunci: 1700, hapus: 850 };
+
+/** Tombol tebal ala game: bibir bawah 4px yang ikut turun saat ditekan. */
+export function TombolTebal({
+  label,
+  onPress,
+  varian = 'hitam',
+  disabled = false,
+  sibuk = false,
+}: {
+  label: string;
+  onPress: () => void;
+  varian?: 'hitam' | 'teks';
+  disabled?: boolean;
+  sibuk?: boolean;
+}) {
+  const mati = disabled || sibuk;
+  if (varian === 'teks') {
+    return (
+      <Pressable onPress={onPress} disabled={mati} accessibilityRole="button" hitSlop={4} style={styles.teks}>
+        {({ pressed }) => <Text style={[styles.teksLabel, pressed && { color: Palette.text }, mati && { opacity: 0.4 }]}>{label}</Text>}
+      </Pressable>
+    );
+  }
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={mati}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: mati, busy: sibuk }}
+      style={({ pressed }) => [styles.hitam, disabled && !sibuk && { opacity: 0.4 }, pressed && !mati && styles.hitamDitekan]}>
+      {sibuk ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.hitamLabel}>{label}</Text>}
+    </Pressable>
+  );
+}
+
+export function PopupKonfirmasi({
+  terbuka,
+  jenis,
+  judul,
+  pesan,
+  labelYa,
+  onYa,
+  onBatal,
+}: {
+  terbuka: boolean;
+  jenis: Jenis;
+  judul: string;
+  pesan: string;
+  labelYa: string;
+  /** Dipanggil setelah animasi selesai dan pop up tertutup. Lakukan penulisan data di sini. */
+  onYa: () => void;
+  onBatal: () => void;
+}) {
+  return (
+    <Modal visible={terbuka} transparent animationType="fade" statusBarTranslucent onRequestClose={() => undefined}>
+      {terbuka ? (
+        <IsiPopup jenis={jenis} judul={judul} pesan={pesan} labelYa={labelYa} onYa={onYa} onBatal={onBatal} />
+      ) : null}
+    </Modal>
+  );
+}
+
+function IsiPopup({
+  jenis,
+  judul,
+  pesan,
+  labelYa,
+  onYa,
+  onBatal,
+}: {
+  jenis: Jenis;
+  judul: string;
+  pesan: string;
+  labelYa: string;
+  onYa: () => void;
+  onBatal: () => void;
+}) {
+  const kurangiGerak = useReducedMotion();
+  const [sibuk, setSibuk] = useState(false);
+  const muncul = useSharedValue(kurangiGerak ? 1 : 0);
+  const jalan = useSharedValue(0);
+  const geleng = useSharedValue(0);
+
+  useEffect(() => {
+    muncul.set(withSpring(1, { damping: 13, stiffness: 220 }));
+  }, [muncul]);
+
+  const gayaKartu = useAnimatedStyle(() => ({
+    opacity: interpolate(muncul.get(), [0, 0.6], [0, 1], Extrapolation.CLAMP),
+    transform: [
+      { translateY: interpolate(muncul.get(), [0, 1], [30, 0]) },
+      { scale: interpolate(muncul.get(), [0, 1], [0.7, 1]) },
+    ],
+  }));
+
+  function tutup(lalu: () => void) {
+    if (kurangiGerak) return lalu();
+    muncul.set(withTiming(0, { duration: 200 }));
+    setTimeout(lalu, 200);
+  }
+
+  function batal() {
+    if (sibuk) return;
+    if (kurangiGerak) return onBatal();
+    geleng.set(
+      withSequence(
+        withTiming(-1, { duration: 110 }),
+        withTiming(1, { duration: 160 }),
+        withTiming(0, { duration: 110 }),
+      ),
+    );
+    setTimeout(() => tutup(onBatal), 380);
+  }
+
+  function ya() {
+    if (sibuk) return;
+    setSibuk(true);
+    if (kurangiGerak) return onYa();
+    const lama = LAMA[jenis];
+    jalan.set(withTiming(1, { duration: lama, easing: Easing.linear }));
+    setTimeout(() => tutup(onYa), lama);
+  }
+
+  return (
+    <View style={styles.latar}>
+      <Pressable style={StyleSheet.absoluteFill} onPress={batal} accessibilityLabel="Batal" />
+      <Animated.View style={[styles.kartu, gayaKartu]} accessibilityViewIsModal>
+        {jenis === 'kunci' ? <IlustrasiKunci jalan={jalan} geleng={geleng} /> : <IlustrasiHapus jalan={jalan} geleng={geleng} />}
+        <Text style={styles.judul}>{judul}</Text>
+        <Text style={styles.pesan}>{pesan}</Text>
+        <View style={styles.aksi}>
+          {/* Selama animasi tombol tidak dimatikan supaya tidak memudar; ya() dan batal() sudah dijaga `sibuk`. */}
+          <TombolTebal label={labelYa} onPress={ya} />
+          <TombolTebal label="Batal" varian="teks" onPress={batal} />
+        </View>
+      </Animated.View>
+    </View>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Ilustrasi
+// ---------------------------------------------------------------------------
+
+function Lapisan({ gaya, children }: { gaya?: object; children: ReactNode }) {
+  return (
+    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, gaya]}>
+      <Svg width={LEBAR} height={TINGGI} viewBox={`0 0 ${VB[0]} ${VB[1]}`}>
+        {children}
+      </Svg>
+    </Animated.View>
+  );
+}
+
+const asal = (x: number, y: number) => ({ transformOrigin: `${(x / VB[0]) * 100}% ${(y / VB[1]) * 100}%` });
+
+type PropsIlustrasi = { jalan: SharedValue<number>; geleng: SharedValue<number> };
+
+function IlustrasiKunci({ jalan, geleng }: PropsIlustrasi) {
+  // Waktu (0→1): naik 0–0.36, gagang turun 0.40–0.54, "klik" 0.46–0.62, jatuh 0.72–1.
+  const gayaPintu = useAnimatedStyle(() => ({
+    transform: [
+      { rotate: `${geleng.get() * 5}deg` },
+      { scaleY: interpolate(jalan.get(), [0, 0.46, 0.52, 0.62, 1], [1, 1, 0.96, 1, 1]) },
+    ],
+  }));
+  const gayaGembok = useAnimatedStyle(() => ({
+    transform: [{ translateY: interpolate(jalan.get(), [0, 0.28, 0.36, 0.72, 1], [70, -4, 0, 0, 80]) * S }],
+  }));
+  const gayaGagang = useAnimatedStyle(() => ({
+    transform: [{ translateY: interpolate(jalan.get(), [0, 0.4, 0.48, 0.54, 1], [-7, -7, 1, 0, 0]) * S }],
+  }));
+  const gayaBadan = useAnimatedStyle(() => ({
+    transform: [{ scale: interpolate(jalan.get(), [0, 0.46, 0.52, 0.62, 1], [1, 1, 1.14, 1, 1]) }],
+  }));
+  const gayaPercik = useAnimatedStyle(() => ({
+    opacity: interpolate(jalan.get(), [0, 0.46, 0.56, 0.75, 1], [0, 0, 1, 0, 0]),
+    transform: [{ translateY: interpolate(jalan.get(), [0.56, 0.75], [0, -8], Extrapolation.CLAMP) * S }],
+  }));
+
+  return (
+    <View style={styles.kanvas}>
+      <Lapisan>
+        <Ellipse cx={60} cy={84} rx={44} ry={5} fill={Palette.ink} opacity={0.08} />
+        <Circle cx={18} cy={24} r={4} fill={Palette.primary} opacity={0.5} />
+      </Lapisan>
+      <Lapisan gaya={[asal(52, 82), gayaPintu]}>
+        <Rect x={30} y={10} width={44} height={72} rx={6} fill={Palette.lavender} />
+        <Rect x={36} y={16} width={32} height={60} rx={4} fill="#FFFFFF" />
+        <Circle cx={62} cy={48} r={2.5} fill={Palette.ink} />
+      </Lapisan>
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, gayaGembok]}>
+        <Lapisan gaya={gayaGagang}>
+          <Path d="M78 46v-8a10 10 0 0 1 20 0v8" fill="none" stroke={Palette.ink} strokeWidth={5} strokeLinecap="round" />
+        </Lapisan>
+        <Lapisan gaya={[asal(88, 58), gayaBadan]}>
+          <Rect x={72} y={44} width={32} height={28} rx={6} fill={Palette.ink} />
+          <Circle cx={88} cy={56} r={4} fill="#FFFFFF" />
+          <Rect x={86.5} y={57} width={3} height={8} rx={1.5} fill="#FFFFFF" />
+        </Lapisan>
+      </Animated.View>
+      <Lapisan gaya={gayaPercik}>
+        <Circle cx={110} cy={34} r={4} fill={Palette.primary} />
+        <Circle cx={112} cy={62} r={3} fill={Palette.lilac} />
+        <Circle cx={66} cy={36} r={3} fill={Palette.primary} />
+      </Lapisan>
+    </View>
+  );
+}
+
+function IlustrasiHapus({ jalan, geleng }: PropsIlustrasi) {
+  const gayaKlip = useAnimatedStyle(() => ({
+    transform: [
+      { translateY: interpolate(jalan.get(), [0, 0.35, 1], [0, 0, 90]) * S },
+      { rotate: `${interpolate(jalan.get(), [0, 0.35, 1], [0, -10, 25]) + geleng.get() * 5}deg` },
+    ],
+  }));
+  return (
+    <View style={styles.kanvas}>
+      <Lapisan>
+        <Ellipse cx={60} cy={84} rx={40} ry={5} fill={Palette.ink} opacity={0.08} />
+        <Circle cx={100} cy={20} r={3} fill={Palette.primary} />
+        <Circle cx={18} cy={60} r={4} fill={Palette.primary} opacity={0.5} />
+      </Lapisan>
+      <Lapisan gaya={[asal(60, 45), gayaKlip]}>
+        <Rect x={34} y={10} width={52} height={70} rx={8} fill={Palette.lavender} />
+        <Rect x={40} y={18} width={40} height={56} rx={4} fill="#FFFFFF" />
+        <Rect x={48} y={6} width={24} height={10} rx={4} fill={Palette.ink} />
+        <Rect x={46} y={30} width={28} height={4} rx={2} fill={Palette.lilac} />
+        <Rect x={46} y={40} width={22} height={4} rx={2} fill={Palette.lavender} />
+        <Rect x={46} y={50} width={26} height={4} rx={2} fill={Palette.lavender} />
+      </Lapisan>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  latar: {
+    alignItems: 'center',
+    backgroundColor: 'rgba(23, 21, 28, 0.45)',
+    flex: 1,
+    justifyContent: 'center',
+    padding: 22,
+  },
+  kartu: {
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 28,
+    gap: 6,
+    maxWidth: 380,
+    paddingBottom: 14,
+    paddingHorizontal: 20,
+    paddingTop: 22,
+    width: '100%',
+  },
+  kanvas: { height: TINGGI, overflow: 'hidden', width: LEBAR },
+  judul: { color: Palette.text, fontSize: 21, fontWeight: '800', marginTop: 4, textAlign: 'center' },
+  pesan: { color: Palette.textSecondary, fontSize: 13.5, lineHeight: 20, textAlign: 'center' },
+  aksi: { alignSelf: 'stretch', gap: 4, marginTop: 10 },
+  hitam: {
+    alignItems: 'center',
+    backgroundColor: Palette.ink,
+    borderRadius: 999,
+    boxShadow: '0 4px 0 #000000',
+    justifyContent: 'center',
+    marginBottom: 4,
+    minHeight: 52,
+    paddingHorizontal: 18,
+  },
+  hitamDitekan: { boxShadow: '0 0 0 #000000', transform: [{ translateY: 4 }] },
+  hitamLabel: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  teks: { alignItems: 'center', justifyContent: 'center', minHeight: 44 },
+  teksLabel: { color: Palette.textSecondary, fontSize: 14, fontWeight: '700' },
+});
