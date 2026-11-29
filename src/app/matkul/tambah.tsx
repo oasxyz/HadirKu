@@ -13,7 +13,7 @@ import { useCurrentUser } from '@/context/auth-context';
 import { tambahMatkul, useKelasPraktikum } from '@/hooks/use-kelas';
 import { useLabs } from '@/hooks/use-labs';
 import { isAslabLike } from '@/types';
-import { urutKelas } from '@/utils/kelas-praktikum';
+import { labUntukKelas, urutKelas } from '@/utils/kelas-praktikum';
 import { Logger } from '@/utils/logger';
 
 export default function TambahMatkulScreen() {
@@ -40,7 +40,7 @@ export default function TambahMatkulScreen() {
     if (!bersih || pilihan.length === 0 || duplikat) return;
     setSibuk(true);
     try {
-      await tambahMatkul(bersih, [...pilihan].sort(urutKelas), labs[0]?.id ?? null);
+      await tambahMatkul(bersih, [...pilihan].sort(urutKelas), (kl) => labUntukKelas(labs, kl)[0]?.id ?? null);
       tampilkanToast('Atur lab dan asprak tiap kelasnya.', 'sukses', `${bersih} ditambahkan`);
       router.replace(`/matkul/${encodeURIComponent(bersih)}` as Href);
     } catch (err) {

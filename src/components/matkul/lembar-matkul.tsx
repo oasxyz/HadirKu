@@ -10,8 +10,10 @@ import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, w
 import { LembarBawah } from '@/components/dashboard/lembar-bawah';
 import { Palette } from '@/constants/theme';
 import { DAFTAR_KELAS } from '@/constants/kelas';
-import type { Kelas, Lab, User } from '@/types';
+import type { LabDetail } from '@/hooks/use-labs';
+import type { Kelas, User } from '@/types';
 import { namaLabSingkat } from '@/components/peta/aktivitas-lab';
+import { labUntukKelas } from '@/utils/kelas-praktikum';
 
 import { PopupKonfirmasi, TombolTebal } from './popup-konfirmasi';
 
@@ -51,7 +53,7 @@ export function LembarKelas({
 }: {
   kelas: Kelas | null;
   kelasSemua: Kelas[];
-  labs: Lab[];
+  labs: LabDetail[];
   asprakList: User[];
   onTutup: () => void;
   onSimpan: (data: { labId: string | null; asprakIds: string[] }) => Promise<void>;
@@ -84,13 +86,17 @@ function IsiLembarKelas({
 }: {
   kelas: Kelas;
   kelasSemua: Kelas[];
-  labs: Lab[];
+  labs: LabDetail[];
   asprakList: User[];
   onTutup: () => void;
   onSimpan: (data: { labId: string | null; asprakIds: string[] }) => Promise<void>;
   onTutupKelas: () => void;
 }) {
-  const [labId, setLabId] = useState<string | null>(kelas.labId ?? null);
+  // Hanya lab yang sub-kelasnya memuat kelas ini (diatur di Kelola Lab).
+  const labBoleh = labUntukKelas(labs, kelas.kelasLab);
+  const [labId, setLabId] = useState<string | null>(
+    labBoleh.some((l) => l.id === kelas.labId) ? (kelas.labId ?? null) : (labBoleh[0]?.id ?? null),
+  );
   const [asprakIds, setAsprakIds] = useState<string[]>(kelas.asprakIds);
   const [konfirm, setKonfirm] = useState(false);
   const [sibuk, setSibuk] = useState(false);
@@ -120,8 +126,11 @@ function IsiLembarKelas({
       sub="Peserta diatur lewat Distribusi Praktikan"
       lencana={kelas.kelasLab}>
       <Text style={styles.blok}>Lab bawaan</Text>
+      {labBoleh.length === 0 ? (
+        <Text style={styles.kosong}>Belum ada lab yang menerima kelas {kelas.kelasLab}. Atur sub-kelas di Kelola Lab.</Text>
+      ) : null}
       <View style={styles.seg}>
-        {labs.map((l) => {
+        {labBoleh.map((l) => {
           const aktif = l.id === labId;
           return (
             <Pressable
@@ -285,7 +294,7 @@ export function LembarKelasBaru({
   );
 }
 
-/** Kotak-kotak kode kelas A1–F2, 4 kolom. */
+/** Kotak-kotak kode kelas A1–F2, 4 kolom. Tebal ala Duolingo; memantul saat dipilih. */
 export function GridKelas({
   pilihan,
   nonaktif = [],
@@ -297,22 +306,30 @@ export function GridKelas({
 }) {
   return (
     <View style={styles.grid}>
-      {DAFTAR_KELAS.map((k) => {
-        const aktif = pilihan.includes(k);
-        const mati = nonaktif.includes(k);
-        return (
-          <Pressable
-            key={k}
-            disabled={mati}
-            onPress={() => onTekan(k)}
-            accessibilityRole="button"
-            accessibilityState={{ selected: aktif, disabled: mati }}
-            style={[styles.gridItem, aktif && styles.gridAktif, mati && { opacity: 0.35 }]}>
-            <Text style={[styles.gridTeks, aktif && { color: '#FFFFFF' }]}>{k}</Text>
-          </Pressable>
-        );
-      })}
+      {DAFTAR_KELAS.map((k) => (
+        <SelKelas key={k} kode={k} aktif={pilihan.includes(k)} mati={nonaktif.includes(k)} onTekan={onTekan} />
+      ))}
     </View>
+  );
+}
+
+function SelKelas({ kode, aktif, mati, onTekan }: { kode: string; aktif: boolean; mati: boolean; onTekan: (k: string) => void }) {
+  const skala = useSharedValue(1);
+  useEffect(() => {
+    if (aktif) skala.set(withSequence(withTiming(0.85, { duration: 70 }), withSpring(1, { damping: 7, stiffness: 320 })));
+  }, [aktif, skala]);
+  const gaya = useAnimatedStyle(() => ({ transform: [{ scale: skala.get() }] }));
+  return (
+    <Animated.View style={[styles.gridSel, gaya]}>
+      <Pressable
+        disabled={mati}
+        onPress={() => onTekan(kode)}
+        accessibilityRole="button"
+        accessibilityState={{ selected: aktif, disabled: mati }}
+        style={({ pressed }) => [styles.gridItem, aktif && styles.gridAktif, mati && { opacity: 0.35 }, pressed && styles.ubinDitekan]}>
+        <Text style={[styles.gridTeks, aktif && { color: '#FFFFFF' }]}>{kode}</Text>
+      </Pressable>
+    </Animated.View>
   );
 }
 
@@ -377,15 +394,17 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  gridSel: { width: '22.5%' },
   gridItem: {
     alignItems: 'center',
     backgroundColor: '#FFFFFF',
-    borderColor: Palette.border,
+    borderColor: GARIS_UBIN,
     borderRadius: 999,
-    borderWidth: 1,
-    paddingVertical: 10,
-    width: '22.5%',
+    borderWidth: 2,
+    boxShadow: `0 3px 0 ${GARIS_UBIN}`,
+    marginBottom: 3,
+    paddingVertical: 9,
   },
-  gridAktif: { backgroundColor: Palette.ink, borderColor: Palette.ink },
+  gridAktif: { backgroundColor: Palette.ink, borderColor: Palette.ink, boxShadow: '0 3px 0 #000000' },
   gridTeks: { color: Palette.text, fontSize: 14, fontWeight: '700' },
 });

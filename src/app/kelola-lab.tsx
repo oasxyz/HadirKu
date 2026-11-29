@@ -14,10 +14,12 @@ import {
   KartuFitur,
   KartuKaca,
   KeteranganKecil,
+  PesanGalat,
   PetaRadius,
   Pil,
   PilihSegmen,
   Preset,
+  ProgresIsian,
   Stepper,
   TombolKecil,
   UbinAksi,
@@ -82,6 +84,8 @@ export default function KelolaLabScreen() {
   const [newDenda, setNewDenda] = useState<string>(String(DEFAULT_DENDA_NOMINAL));
   const [newSubKelas, setNewSubKelas] = useState<string[]>([]);
   const [creating, setCreating] = useState<boolean>(false);
+  const [galatTambah, setGalatTambah] = useState<string | null>(null);
+  const [kunciGalat, setKunciGalat] = useState(0);
   const [fetchingCreateGps, setFetchingCreateGps] = useState<boolean>(false);
 
   const isSubmittingRef = useRef<boolean>(false);
@@ -207,7 +211,14 @@ export default function KelolaLabScreen() {
     }
   }
 
+  // Galat lembar Tambah Lab ditampilkan di dalam lembar (toast tertutup lembar), bergoyang tiap muncul.
+  function tolakTambah(pesan: string) {
+    setGalatTambah(pesan);
+    setKunciGalat((n) => n + 1);
+  }
+
   function resetCreateForm() {
+    setGalatTambah(null);
     setNewNama('');
     setNewDeskripsi('');
     setNewLat(String(UNDIP_LAB_COORDS.latitude));
@@ -308,23 +319,23 @@ export default function KelolaLabScreen() {
     const denda = parseInt(newDenda.replace(/\D/g, ''), 10);
 
     if (!newNama.trim() || newNama.trim().length < 3) {
-      setFeedback({ type: 'error', message: 'Nama laboratorium baru minimal 3 karakter.' });
+      tolakTambah('Nama laboratorium baru minimal 3 karakter.');
       return;
     }
     if (Number.isNaN(lat) || Number.isNaN(lng)) {
-      setFeedback({ type: 'error', message: 'Koordinat latitude & longitude tidak valid.' });
+      tolakTambah('Koordinat latitude & longitude tidak valid.');
       return;
     }
     if (Number.isNaN(radius) || radius < 20 || radius > 200) {
-      setFeedback({ type: 'error', message: 'Radius presensi harus antara 20–200 meter.' });
+      tolakTambah('Radius presensi harus antara 20–200 meter.');
       return;
     }
     if (Number.isNaN(grace) || grace < 0 || grace > 180) {
-      setFeedback({ type: 'error', message: 'Toleransi telat harus antara 0–180 menit.' });
+      tolakTambah('Toleransi telat harus antara 0–180 menit.');
       return;
     }
     if (Number.isNaN(denda) || denda < 0) {
-      setFeedback({ type: 'error', message: 'Nominal denda harus berupa angka rupiah valid.' });
+      tolakTambah('Nominal denda harus berupa angka rupiah valid.');
       return;
     }
 
@@ -391,7 +402,18 @@ export default function KelolaLabScreen() {
     }
   }
 
+  // Sub-kelas = kelas yang boleh memakai lab ini. Di Matkul & Kelas, pilihan lab sebuah kelas
+  // dibatasi ke lab yang memuat kelas itu. Kosong berarti lab menerima semua kelas.
+  const keteranganSubKelas = 'Kelas yang boleh memakai lab ini. Kosongkan bila lab menerima semua kelas.';
+
   const previewSlug = slugLabId(newNama);
+  // Bilah kemajuan lembar Tambah Lab: nama (≥3 huruf), latitude, longitude.
+  const latBaruValid = newLat.trim() === '' || !Number.isNaN(parseFloat(newLat));
+  const lngBaruValid = newLng.trim() === '' || !Number.isNaN(parseFloat(newLng));
+  const wajibTerisi =
+    (newNama.trim().length >= 3 ? 1 : 0) +
+    (newLat.trim() && !Number.isNaN(parseFloat(newLat)) ? 1 : 0) +
+    (newLng.trim() && !Number.isNaN(parseFloat(newLng)) ? 1 : 0);
   const dendaNumericPreview = parseInt(dendaInput.replace(/\D/g, ''), 10) || 0;
   const radiusAngka = parseInt(radiusInput, 10);
   const urutanLab = labs.findIndex((l) => l.id === activeLabId) + 1;
@@ -522,14 +544,9 @@ export default function KelolaLabScreen() {
 
               <JudulBagian judul="Toleransi Telat & Denda" />
               <KartuKaca>
-                <View style={styles.kepalaKartu}>
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <Text style={styles.judulKecil}>Grace period</Text>
-                    <KeteranganKecil>Lewat batas menit dari jam mulai akan membuat tagihan denda</KeteranganKecil>
-                  </View>
-                  <View style={styles.kotakHitam}>
-                    <Text style={styles.kotakHitamTeks}>{graceInput || 0} mnt</Text>
-                  </View>
+                <View style={{ gap: 2 }}>
+                  <Text style={styles.judulKecil}>Grace period</Text>
+                  <KeteranganKecil>Lewat batas menit dari jam mulai akan membuat tagihan denda</KeteranganKecil>
                 </View>
                 <Stepper nilai={graceInput} onUbah={setGraceInput} langkah={5} min={0} max={180} satuan="mnt" />
                 <Preset
@@ -539,12 +556,9 @@ export default function KelolaLabScreen() {
                   onPilih={(g) => setGraceInput(g.toString())}
                 />
                 <View style={styles.garis} />
-                <View style={styles.kepalaKartu}>
-                  <Text style={[styles.judulKecil, { flex: 1 }]}>Nominal denda per kejadian</Text>
-                  <Text style={styles.nominal}>{formatRupiah(dendaNumericPreview)}</Text>
-                </View>
+                <Text style={styles.judulKecil}>Nominal denda per kejadian</Text>
                 <Isian
-                  label="Nominal (Rp)"
+                  label={`Nominal (${formatRupiah(dendaNumericPreview)})`}
                   value={dendaInput}
                   onChangeText={(v) => setDendaInput(v.replace(/\D/g, ''))}
                   keyboardType="number-pad"
@@ -560,8 +574,11 @@ export default function KelolaLabScreen() {
 
               <JudulBagian judul="Sub-Kelas Laboratorium" kanan={<Text style={styles.rentang}>opsional</Text>} />
               <KartuKaca>
-                <KeteranganKecil>Pilih sub-kelas praktikum yang dijadwalkan di laboratorium ini.</KeteranganKecil>
-                <GridKelas pilihan={subKelasInput} onTekan={(kode) => toggleKelas(subKelasInput, setSubKelasInput, kode)} />
+                <KeteranganKecil>{keteranganSubKelas}</KeteranganKecil>
+                <GridKelas
+                  pilihan={subKelasInput}
+                  onTekan={(kode) => toggleKelas(subKelasInput, setSubKelasInput, kode)}
+                />
               </KartuKaca>
 
               <View style={styles.aksiBawah}>
@@ -585,7 +602,16 @@ export default function KelolaLabScreen() {
         judul="Tambah Laboratorium Baru"
         sub={`ID otomatis: ${previewSlug || 'akan-dibuat-dari-nama'}`}>
         <View style={styles.lembarIsi}>
-          <Isian label="Nama Laboratorium *" value={newNama} onChangeText={setNewNama} placeholder="Contoh: Lab Multimedia A" />
+          <ProgresIsian terisi={wajibTerisi} total={3} />
+          <Isian
+            label="Nama Laboratorium *"
+            value={newNama}
+            onChangeText={(v) => {
+              setNewNama(v);
+              setGalatTambah(null);
+            }}
+            placeholder="Contoh: Lab Multimedia A"
+          />
           <Isian
             label="Deskripsi Lokasi"
             value={newDeskripsi}
@@ -593,8 +619,8 @@ export default function KelolaLabScreen() {
             placeholder="Contoh: Gedung E FSM UNDIP Lantai 3"
           />
           <View style={styles.duaKolom}>
-            <Isian label="Latitude *" value={newLat} onChangeText={setNewLat} keyboardType="numeric" placeholder="-7.0482" />
-            <Isian label="Longitude *" value={newLng} onChangeText={setNewLng} keyboardType="numeric" placeholder="110.4407" />
+            <Isian label="Latitude *" value={newLat} onChangeText={setNewLat} keyboardType="numeric" placeholder="-7.0482" galat={!latBaruValid} />
+            <Isian label="Longitude *" value={newLng} onChangeText={setNewLng} keyboardType="numeric" placeholder="110.4407" galat={!lngBaruValid} />
           </View>
           <View style={styles.duaKolom}>
             <TombolKecil
@@ -629,8 +655,13 @@ export default function KelolaLabScreen() {
             placeholder="10000"
           />
           <Text style={styles.labelLembar}>Sub-Kelas di Lab Ini</Text>
-          <GridKelas pilihan={newSubKelas} onTekan={(kode) => toggleKelas(newSubKelas, setNewSubKelas, kode)} />
+          <GridKelas
+            pilihan={newSubKelas}
+            onTekan={(kode) => toggleKelas(newSubKelas, setNewSubKelas, kode)}
+          />
+          <KeteranganKecil>{keteranganSubKelas}</KeteranganKecil>
           <View style={styles.aksiBawah}>
+            <PesanGalat pesan={galatTambah} kunci={kunciGalat} />
             <TombolTebal label={creating ? 'Menyimpan…' : 'Tambah Lab'} onPress={handleCreateLab} sibuk={creating} />
             <TombolTebal label="Batal" varian="teks" disabled={creating} onPress={() => setShowCreateModal(false)} />
           </View>
@@ -666,12 +697,8 @@ const styles = StyleSheet.create({
   ubinBaris: { flexDirection: 'row', gap: 10 },
   duaKolom: { flexDirection: 'row', gap: 10 },
   rentang: { color: Palette.textMuted, fontSize: 12 },
-  kepalaKartu: { alignItems: 'center', flexDirection: 'row', gap: 10 },
   judulKecil: { color: Palette.text, fontSize: 14, fontWeight: '700' },
-  kotakHitam: { backgroundColor: Palette.ink, borderRadius: 8, paddingHorizontal: 9, paddingVertical: 4 },
-  kotakHitamTeks: { color: '#FFFFFF', fontSize: 11, fontWeight: '700' },
   garis: { backgroundColor: Palette.border, height: 1 },
-  nominal: { color: Palette.primary, fontSize: 16, fontWeight: '800' },
   aksiBawah: { gap: 4, marginTop: 6 },
   lembarIsi: { gap: 12 },
   labelLembar: { color: Palette.textSecondary, fontSize: 12.5, fontWeight: '700' },

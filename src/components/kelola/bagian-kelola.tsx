@@ -2,9 +2,9 @@
 // kartu gradasi putih→lilac, kartu kaca, pemilih segmen hitam, ubin berilustrasi, stepper, preset.
 // Hanya tampilan; logika tetap di layar masing-masing.
 import type { ReactNode } from 'react';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 
 import { shadow } from '@/components/ui';
 import { Palette } from '@/constants/theme';
@@ -144,16 +144,37 @@ export function KeteranganKecil({ children }: { children: ReactNode }) {
   return <Text style={styles.keteranganKecil}>{children}</Text>;
 }
 
-export function Isian({ label, ...props }: TextInputProps & { label: string }) {
+/** Abu keunguan untuk garis dan bibir bawah komponen "tebal". */
+export const GARIS_TEBAL = '#E2DCEB';
+const BIBIR_LAVENDER = '#CDBFE4';
+
+/**
+ * Isian tebal ala Duolingo: garis 2px dan bibir bawah. Saat diketik garis dan labelnya jadi
+ * magenta; `galat` membuat garisnya merah (hanya untuk kesalahan).
+ */
+export function Isian({ label, galat = false, ...props }: TextInputProps & { label: string; galat?: boolean }) {
+  const [fokus, setFokus] = useState(false);
   return (
     <View style={styles.isianKolom}>
-      <Text style={styles.isianLabel}>{label}</Text>
-      <TextInput placeholderTextColor={Palette.textMuted} {...props} style={[styles.isian, props.style]} />
+      <Text style={[styles.isianLabel, fokus && { color: Palette.primary }, galat && { color: Palette.danger }]}>{label}</Text>
+      <TextInput
+        placeholderTextColor={Palette.textMuted}
+        {...props}
+        onFocus={(e) => {
+          setFokus(true);
+          props.onFocus?.(e);
+        }}
+        onBlur={(e) => {
+          setFokus(false);
+          props.onBlur?.(e);
+        }}
+        style={[styles.isian, fokus && styles.isianFokus, galat && styles.isianGalat, props.style]}
+      />
     </View>
   );
 }
 
-/** Tombol sekunder bulat. `lavender` untuk aksi yang lebih sering dipakai. */
+/** Tombol sekunder tebal dengan bibir bawah yang ikut turun saat ditekan. */
 export function TombolKecil({
   label,
   onPress,
@@ -177,14 +198,14 @@ export function TombolKecil({
         styles.kecil,
         lavender && styles.kecilLavender,
         disabled && { opacity: 0.5 },
-        pressed && { transform: [{ scale: 0.97 }] },
+        pressed && styles.tebalDitekan,
       ]}>
       {children ?? <Text style={styles.kecilTeks}>{label}</Text>}
     </Pressable>
   );
 }
 
-/** Stepper: tombol lavender − / +, isian angka di tengah. */
+/** Stepper: tombol tebal − / +, angka di tengah memantul setiap berubah. */
 export function Stepper({
   nilai,
   onUbah,
@@ -200,26 +221,41 @@ export function Stepper({
   max: number;
   satuan: string;
 }) {
+  const skala = useSharedValue(1);
   const geser = (arah: 1 | -1) => {
     const kini = parseInt(nilai, 10);
     const dasar = Number.isNaN(kini) ? min : kini;
-    onUbah(String(Math.min(max, Math.max(min, dasar + arah * langkah))));
+    const baru = Math.min(max, Math.max(min, dasar + arah * langkah));
+    // Sudah di batas: angka bergoyang kecil sebagai tanda tidak bisa lebih.
+    skala.set(withSequence(withTiming(baru === dasar ? 0.94 : 1.12, { duration: 90 }), withSpring(1, { damping: 9, stiffness: 300 })));
+    onUbah(String(baru));
   };
+  const gayaAngka = useAnimatedStyle(() => ({ transform: [{ scale: skala.get() }] }));
   return (
     <View style={styles.stepper}>
-      <Pressable onPress={() => geser(-1)} accessibilityRole="button" accessibilityLabel={`Kurangi ${langkah} ${satuan}`} style={styles.stepTombol}>
+      <Pressable
+        onPress={() => geser(-1)}
+        accessibilityRole="button"
+        accessibilityLabel={`Kurangi ${langkah} ${satuan}`}
+        style={({ pressed }) => [styles.stepTombol, pressed && styles.tebalDitekan]}>
         <Text style={styles.stepTeks}>
           − {langkah} {satuan}
         </Text>
       </Pressable>
-      <TextInput
-        value={nilai}
-        onChangeText={onUbah}
-        keyboardType="number-pad"
-        maxLength={3}
-        style={[styles.isian, styles.stepAngka]}
-      />
-      <Pressable onPress={() => geser(1)} accessibilityRole="button" accessibilityLabel={`Tambah ${langkah} ${satuan}`} style={styles.stepTombol}>
+      <Animated.View style={[{ flex: 1 }, gayaAngka]}>
+        <TextInput
+          value={nilai}
+          onChangeText={onUbah}
+          keyboardType="number-pad"
+          maxLength={3}
+          style={[styles.isian, styles.stepAngka]}
+        />
+      </Animated.View>
+      <Pressable
+        onPress={() => geser(1)}
+        accessibilityRole="button"
+        accessibilityLabel={`Tambah ${langkah} ${satuan}`}
+        style={({ pressed }) => [styles.stepTombol, pressed && styles.tebalDitekan]}>
         <Text style={styles.stepTeks}>
           + {langkah} {satuan}
         </Text>
@@ -228,7 +264,7 @@ export function Stepper({
   );
 }
 
-/** Baris preset; yang terpilih hitam. */
+/** Baris preset tebal; yang terpilih hitam dengan bibir hitam. */
 export function Preset<T extends number>({
   opsi,
   terpilih,
@@ -250,12 +286,60 @@ export function Preset<T extends number>({
             onPress={() => onPilih(v)}
             accessibilityRole="button"
             accessibilityState={{ selected: aktif }}
-            style={[styles.presetItem, aktif && styles.presetAktif]}>
+            style={({ pressed }) => [styles.presetItem, aktif && styles.presetAktif, pressed && styles.tebalDitekan]}>
             <Text style={[styles.presetTeks, aktif && { color: '#FFFFFF', fontWeight: '700' }]}>{label(v)}</Text>
           </Pressable>
         );
       })}
     </View>
+  );
+}
+
+/**
+ * Bilah kemajuan isian wajib ala Duolingo di atas lembar: magenta mengisi seiring isian lengkap,
+ * teksnya berubah jadi "Siap disimpan" saat semua terisi.
+ */
+export function ProgresIsian({ terisi, total }: { terisi: number; total: number }) {
+  const persen = total ? (terisi / total) * 100 : 0;
+  const lebar = useSharedValue(persen);
+  useEffect(() => {
+    lebar.set(withSpring(persen, { damping: 14, stiffness: 160 }));
+  }, [persen, lebar]);
+  const gaya = useAnimatedStyle(() => ({ width: `${lebar.get()}%` }));
+  const lengkap = terisi >= total;
+  return (
+    <View style={styles.progres} accessible accessibilityLabel={`${terisi} dari ${total} isian wajib terisi`}>
+      <View style={styles.progresLatar}>
+        <Animated.View style={[styles.progresIsi, gaya]} />
+      </View>
+      <Text style={[styles.progresTeks, lengkap && { color: Palette.primary }]}>
+        {lengkap ? 'Siap disimpan' : `${terisi}/${total} isian wajib`}
+      </Text>
+    </View>
+  );
+}
+
+/** Pesan galat yang bergoyang setiap muncul atau berubah (mis. saat simpan ditolak). */
+export function PesanGalat({ pesan, kunci }: { pesan: string | null; kunci?: number }) {
+  const geser = useSharedValue(0);
+  useEffect(() => {
+    if (!pesan) return;
+    geser.set(
+      withSequence(
+        withTiming(-8, { duration: 50 }),
+        withTiming(8, { duration: 70 }),
+        withTiming(-5, { duration: 60 }),
+        withTiming(5, { duration: 60 }),
+        withTiming(0, { duration: 50 }),
+      ),
+    );
+  }, [pesan, kunci, geser]);
+  const gaya = useAnimatedStyle(() => ({ transform: [{ translateX: geser.get() }] }));
+  if (!pesan) return null;
+  return (
+    <Animated.View style={[styles.galat, gaya]} accessibilityLiveRegion="polite">
+      <Text style={styles.galatTeks}>{pesan}</Text>
+    </Animated.View>
   );
 }
 
@@ -361,48 +445,74 @@ const styles = StyleSheet.create({
   judulBagianTeks: { color: Palette.text, fontSize: 16, fontWeight: '700' },
   keteranganKecil: { color: Palette.textSecondary, fontSize: 12, lineHeight: 17 },
   isianKolom: { flex: 1, gap: 6 },
-  isianLabel: { color: Palette.textSecondary, fontSize: 12.5, fontWeight: '700' },
+  isianLabel: { color: Palette.textSecondary, fontSize: 13, fontWeight: '700' },
+  // Sama dengan isian di lembar Matkul & Kelas: pil putih.
   isian: {
     backgroundColor: '#FFFFFF',
-    borderColor: Palette.border,
-    borderRadius: 16,
-    borderWidth: 1,
+    borderColor: GARIS_TEBAL,
+    borderRadius: 999,
+    borderWidth: 2,
+    boxShadow: `0 3px 0 ${GARIS_TEBAL}`,
     color: Palette.text,
-    fontSize: 14,
-    paddingHorizontal: 14,
+    fontSize: 15,
+    marginBottom: 3,
+    paddingHorizontal: 16,
     paddingVertical: 11,
   },
+  isianFokus: { borderColor: Palette.primary, boxShadow: `0 3px 0 ${Palette.lilac}` },
+  isianGalat: { borderColor: Palette.danger, boxShadow: '0 3px 0 rgba(225, 29, 72, 0.25)' },
+  tebalDitekan: { boxShadow: '0 0 0 transparent', transform: [{ translateY: 3 }] },
   kecil: {
     alignItems: 'center',
     backgroundColor: '#FFFFFF',
-    borderColor: Palette.border,
+    borderColor: GARIS_TEBAL,
     borderRadius: 999,
-    borderWidth: 1,
+    borderWidth: 2,
+    boxShadow: `0 3px 0 ${GARIS_TEBAL}`,
     flex: 1,
     justifyContent: 'center',
+    marginBottom: 3,
     minHeight: 44,
     paddingHorizontal: 12,
   },
-  kecilLavender: { backgroundColor: Palette.lavender, borderColor: Palette.lavender },
+  kecilLavender: { backgroundColor: Palette.lavender, borderColor: Palette.lavender, boxShadow: `0 3px 0 ${BIBIR_LAVENDER}` },
   kecilTeks: { color: Palette.text, fontSize: 13, fontWeight: '700' },
   stepper: { alignItems: 'center', flexDirection: 'row', gap: 10 },
-  stepTombol: { alignItems: 'center', backgroundColor: Palette.lavender, borderRadius: 16, justifyContent: 'center', minHeight: 46, minWidth: 74, paddingHorizontal: 10 },
+  stepTombol: {
+    alignItems: 'center',
+    backgroundColor: Palette.lavender,
+    borderRadius: 999,
+    boxShadow: `0 3px 0 ${BIBIR_LAVENDER}`,
+    justifyContent: 'center',
+    marginBottom: 3,
+    minHeight: 46,
+    minWidth: 74,
+    paddingHorizontal: 10,
+  },
   stepTeks: { color: Palette.text, fontSize: 13, fontWeight: '700' },
   // Sama dengan isian lain (Inter Bold), hanya lebih besar.
-  stepAngka: { flex: 1, fontFamily: 'Inter_700Bold', fontSize: 18, textAlign: 'center' },
+  stepAngka: { fontFamily: 'Inter_700Bold', fontSize: 18, textAlign: 'center' },
   preset: { flexDirection: 'row', gap: 8 },
   presetItem: {
     alignItems: 'center',
     backgroundColor: '#FFFFFF',
-    borderColor: Palette.border,
+    borderColor: GARIS_TEBAL,
     borderRadius: 999,
-    borderWidth: 1,
+    borderWidth: 2,
+    boxShadow: `0 3px 0 ${GARIS_TEBAL}`,
     flex: 1,
     justifyContent: 'center',
-    minHeight: 38,
+    marginBottom: 3,
+    minHeight: 40,
   },
-  presetAktif: { backgroundColor: Palette.ink, borderColor: Palette.ink },
+  presetAktif: { backgroundColor: Palette.ink, borderColor: Palette.ink, boxShadow: '0 3px 0 #000000' },
   presetTeks: { color: Palette.text, fontSize: 12.5, fontWeight: '600' },
+  progres: { alignItems: 'center', flexDirection: 'row', gap: 10, marginBottom: 2 },
+  progresLatar: { backgroundColor: Palette.lavender, borderRadius: 999, flex: 1, height: 12, overflow: 'hidden' },
+  progresIsi: { backgroundColor: Palette.primary, borderRadius: 999, height: 12 },
+  progresTeks: { color: Palette.textSecondary, fontSize: 12, fontWeight: '700' },
+  galat: { backgroundColor: Palette.dangerMuted, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10 },
+  galatTeks: { color: Palette.danger, fontSize: 12.5, fontWeight: '600', lineHeight: 18 },
   garisLatar: { backgroundColor: 'rgba(226, 27, 208, 0.14)', borderRadius: 999, height: 5, overflow: 'hidden' },
   garisIsi: { backgroundColor: Palette.primary, borderRadius: 999, height: 5 },
   peta: {

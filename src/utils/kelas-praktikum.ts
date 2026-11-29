@@ -66,6 +66,14 @@ export type OpsiForm = {
  * - Aslab: semua kelas yang sudah dibuat.
  * - Asprak: hanya kelas yang dia ampu.
  */
+/**
+ * Lab yang boleh dipakai sebuah kelas: lab yang sub-kelasnya memuat kode kelas itu.
+ * Lab tanpa sub-kelas dianggap menerima semua kelas.
+ */
+export function labUntukKelas<L extends { subKelas?: string[] }>(labs: L[], kelasLab: string): L[] {
+  return labs.filter((l) => !l.subKelas || l.subKelas.length === 0 || l.subKelas.includes(kelasLab));
+}
+
 export function opsiFormSesi(daftar: Kelas[], uid: string, aslab: boolean): OpsiForm {
   // Aslab tanpa kelas sama sekali: form memakai daftar lengkap. Asprak selalu dibatasi kelas yang
   // dia ampu, jadi tanpa kelas diampu daftarnya kosong dan sesi tidak bisa dibuat.

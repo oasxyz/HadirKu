@@ -4,6 +4,7 @@ import {
   cariBentrokKelas,
   kelasDiampu,
   kelompokkanMatkul,
+  labUntukKelas,
   opsiFormSesi,
   sesiMilik,
   urutKelas,
@@ -94,6 +95,19 @@ describe('opsiFormSesi', () => {
   it('aslab melihat semua kelas', () => {
     const opsi = opsiFormSesi(KELAS, 'aslab', true);
     expect(opsi.kelasPer('Basis Data')).toEqual(['A1', 'D1', 'D2']);
+  });
+});
+
+describe('labUntukKelas', () => {
+  const labs = [
+    { id: 'lab-b', subKelas: ['B1', 'D1'] },
+    { id: 'lab-c', subKelas: ['C1'] },
+    { id: 'dekanat', subKelas: [] },
+  ];
+
+  it('hanya lab yang sub-kelasnya memuat kelas itu, lab tanpa sub-kelas menerima semua', () => {
+    expect(labUntukKelas(labs, 'D1').map((l) => l.id)).toEqual(['lab-b', 'dekanat']);
+    expect(labUntukKelas(labs, 'F2').map((l) => l.id)).toEqual(['dekanat']);
   });
 });
 

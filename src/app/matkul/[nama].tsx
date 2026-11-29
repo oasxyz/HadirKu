@@ -15,7 +15,7 @@ import { bukaKelas, hapusMatkul, simpanKelas, tutupKelas, ubahNamaMatkul, useKel
 import { useLabs } from '@/hooks/use-labs';
 import { useAsprakList } from '@/hooks/use-users';
 import { isAslabLike } from '@/types';
-import { kelompokkanMatkul } from '@/utils/kelas-praktikum';
+import { kelompokkanMatkul, labUntukKelas } from '@/utils/kelas-praktikum';
 import { Logger } from '@/utils/logger';
 
 export default function MatkulDetailScreen() {
@@ -165,7 +165,10 @@ export default function MatkulDetailScreen() {
         sudahAda={matkul.kelas.map((k) => k.kelasLab)}
         onTutup={() => setKelasBaru(false)}
         onBuka={async (kl) => {
-          const labBawaan = matkul.kelas[0]?.labId ?? labs[0]?.id ?? null;
+          // Lab awal: lab kelas lain di matkul ini bila menerima kelas baru, kalau tidak lab pertama yang menerimanya.
+          const labBoleh = labUntukKelas(labs, kl);
+          const labMatkul = matkul.kelas[0]?.labId;
+          const labBawaan = labBoleh.find((l) => l.id === labMatkul)?.id ?? labBoleh[0]?.id ?? null;
           await jalankan(() => bukaKelas(matkul.nama, kl, labBawaan), 'Atur asprak pengampunya.', `Kelas ${kl} dibuka`);
           setKelasBaru(false);
         }}

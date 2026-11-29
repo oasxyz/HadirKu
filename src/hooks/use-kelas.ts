@@ -71,8 +71,11 @@ export function useKelasPraktikum() {
 
 const sekarang = () => new Date().toISOString();
 
-/** Tambah mata praktikum baru beserta kelas yang dibuka (lab dan asprak diatur kemudian). */
-export async function tambahMatkul(praktikum: string, daftarKelas: string[], labIdBawaan: string | null) {
+/**
+ * Tambah mata praktikum baru beserta kelas yang dibuka (asprak diatur kemudian).
+ * `labBawaan` memberi lab awal per kelas (lab pertama yang menerima kelas itu).
+ */
+export async function tambahMatkul(praktikum: string, daftarKelas: string[], labBawaan: (kelasLab: string) => string | null) {
   const nama = praktikum.trim();
   const batch = writeBatch(db);
   const waktu = sekarang();
@@ -80,7 +83,7 @@ export async function tambahMatkul(praktikum: string, daftarKelas: string[], lab
     batch.set(doc(collection(db, COLLECTIONS.classes)), {
       praktikum: nama,
       kelasLab: kl,
-      labId: labIdBawaan,
+      labId: labBawaan(kl),
       asprakIds: [],
       createdAt: waktu,
       updatedAt: waktu,

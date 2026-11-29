@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { LembarBawah } from '@/components/dashboard/lembar-bawah';
-import { GarisMagenta, Isian, KartuKaca, PilihSegmen } from '@/components/kelola/bagian-kelola';
+import { GarisMagenta, Isian, KartuKaca, PesanGalat, PilihSegmen, ProgresIsian } from '@/components/kelola/bagian-kelola';
 import { GridKelas } from '@/components/matkul/lembar-matkul';
 import { TombolTebal } from '@/components/matkul/popup-konfirmasi';
 import { namaLabSingkat } from '@/components/peta/aktivitas-lab';
@@ -33,6 +33,8 @@ export function BulkInsertScroll({
 }: BulkInsertScrollProps) {
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [modalError, setModalError] = useState<string | null>(null);
+  // Naik setiap simpan ditolak supaya pesan galat bergoyang lagi walau isinya sama.
+  const [kunciGalat, setKunciGalat] = useState(0);
 
   // State form modal edit Lab
   const [editId, setEditId] = useState('');
@@ -168,6 +170,7 @@ export function BulkInsertScroll({
 
     if (target && !target.valid) {
       setModalError(target.errors.join(' · '));
+      setKunciGalat((n) => n + 1);
       return;
     }
 
@@ -208,6 +211,20 @@ export function BulkInsertScroll({
   }
 
   const total = rows.length;
+
+  // Bilah kemajuan lembar edit: isian wajib yang sudah terisi.
+  const wajib =
+    kind === 'lab'
+      ? [editNamaLab.trim().length >= 3, editLat.trim() !== '' && !Number.isNaN(Number(editLat)), editLng.trim() !== '' && !Number.isNaN(Number(editLng))]
+      : [
+          editNamaUser.trim() !== '',
+          /^\d{6,20}$/.test(editNim.trim()),
+          /^\S+@\S+\.\S+$/.test(editEmail.trim()),
+          editKelas !== '',
+          ...(kind === 'asprak' ? [editLabId.trim() !== ''] : []),
+        ];
+  const wajibTerisi = wajib.filter(Boolean).length;
+  const wajibTotal = wajib.length;
 
   return (
     <View style={styles.wrapper}>
@@ -285,6 +302,7 @@ export function BulkInsertScroll({
         judul={`Edit baris ${editingIndex !== null ? editingIndex + 1 : ''}`}
         sub="Perbaiki isian lalu terima barisnya">
         <View style={styles.form}>
+          <ProgresIsian terisi={wajibTerisi} total={wajibTotal} />
           {kind === 'lab' ? (
             <>
               <Isian label="Nama Laboratorium *" value={editNamaLab} onChangeText={setEditNamaLab} placeholder="Lab Multimedia" />
@@ -351,11 +369,7 @@ export function BulkInsertScroll({
             </>
           )}
 
-          {modalError ? (
-            <View style={styles.errorBanner}>
-              <Text style={styles.errorBannerText}>{modalError}</Text>
-            </View>
-          ) : null}
+          <PesanGalat pesan={modalError} kunci={kunciGalat} />
 
           <View style={styles.aksiLembar}>
             <TombolTebal label="Simpan & Terima Baris" onPress={handleSaveEdit} />
@@ -430,7 +444,5 @@ const styles = StyleSheet.create({
   form: { gap: 12 },
   duaKolom: { flexDirection: 'row', gap: 10 },
   label: { color: Palette.textSecondary, fontSize: 12.5, fontWeight: '700' },
-  errorBanner: { backgroundColor: Palette.dangerMuted, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10 },
-  errorBannerText: { color: Palette.danger, fontSize: 12.5, lineHeight: 18 },
   aksiLembar: { gap: 4, marginTop: 4 },
 });
