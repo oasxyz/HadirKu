@@ -1,0 +1,31 @@
+# Praktikan: membuka riwayat pembayaran (/pembayaran), memfilter tagihan menunggu,
+# lalu membuka detail tagihan (/tagihan/[fineId]) dan memeriksa tombol Bayar Sekarang & Perbarui Status.
+# Syarat: seeder scripts/seed-uji.mjs baru dijalankan (memuat tagihan Jaringan Komputer berstatus pending).
+appId: com.oasxyz.HadirKu
+---
+- runFlow:
+    file: subflows/masuk.yaml
+    env:
+      EMAIL: ${PRAKTIKAN_EMAIL}
+      SANDI: ${PRAKTIKAN_SANDI}
+- openLink: "hadirku://pembayaran"
+- extendedWaitUntil:
+    visible: "Ringkasan Tagihan"
+    timeout: 20000
+- assertVisible: "Total Belum Dibayar"
+- assertVisible: "Daftar Tagihan"
+- tapOn: "Menunggu"
+- extendedWaitUntil:
+    visible: "Jaringan Komputer"
+    timeout: 15000
+- tapOn: "Jaringan Komputer"
+- extendedWaitUntil:
+    visible: "Detail Tagihan"
+    timeout: 15000
+- assertVisible: "Jaringan Komputer"
+- assertVisible: "Rp10.000"
+- assertVisible: "Bayar Sekarang"
+- assertVisible: "Perbarui Status"
+- scrollUntilVisible:
+    element: "Rincian Tagihan"
+- assertVisible: "25 menit"
