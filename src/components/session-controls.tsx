@@ -1,30 +1,57 @@
-// SRS003 (PIC B — Yustinus) & SRS3-01 / SRS3-02 (PIC A — Yoas):
-// Buka/tutup sesi atomik dengan writeBatch (sessionCodes + status sessions) & trigger push notifikasi.
+// SRS003 (PIC B — Yustinus) & SRS3-01 / SRS3-02 (PIC A — Yoas) & SRS4-06 (PIC C — Yustinus):
+// Buka/tutup sesi atomik dengan writeBatch (sessionCodes + status sessions), trigger push notifikasi,
+// dan pemantauan status denda keterlambatan peserta secara real-time untuk Asprak/Aslab.
 import { doc, serverTimestamp, writeBatch } from '@react-native-firebase/firestore';
 import * as Location from 'expo-location';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 
 import { useToast } from '@/components/toast';
-import { DigitBoxes } from '@/components/ui';
+import { Badge, type BadgeTone, DigitBoxes, MoneyText } from '@/components/ui';
 import { Palette, Spacing } from '@/constants/theme';
 import { useCurrentUser } from '@/context/auth-context';
+import { useFines } from '@/hooks/use-fines';
 import { useSessionCode } from '@/hooks/use-session-code';
 import { useSessions } from '@/hooks/use-sessions';
+import { usePraktikanList } from '@/hooks/use-users';
 import { COLLECTIONS, db } from '@/services/firebase';
 import { kirimNotifikasi, pesanSesiDibuka } from '@/services/notifications';
+import { isStafLab, type Attendance, type Fine, type FineStatus, type User } from '@/types';
 import { Logger } from '@/utils/logger';
 import { getBatasTutupSesi, sesiSudahBerakhir } from '@/utils/sesi';
 import { jendelaBukaSesi, MENIT_BUKA_LEBIH_AWAL } from '@/utils/waktu-sesi';
-import { isStafLab } from '@/types';
 
 type Confirmation = 'open' | 'close' | null;
 
+const FINE_STATUS_BADGE: Record<FineStatus, { label: string; tone: BadgeTone }> = {
+  pending: { label: 'Belum Bayar', tone: 'warning' },
+  processing: { label: 'Diproses', tone: 'info' },
+  paid: { label: 'Lunas', tone: 'primary' },
+  cancelled: { label: 'Dibatalkan', tone: 'muted' },
+  failed: { label: 'Gagal', tone: 'danger' },
+  expired: { label: 'Kedaluwarsa', tone: 'dark' },
+};
+
+interface ParticipantFineRow {
+  userId: string;
+  nama: string;
+  nim: string;
+  fine: Fine | null;
+  attendance: Attendance | null;
+}
+
 export default function SessionControls({ sessionId }: { sessionId: string }) {
   const currentUser = useCurrentUser();
+  const isStaff = isStafLab(currentUser?.role);
   const { sessions, attendances, updateSession } = useSessions();
+  const { praktikanList } = usePraktikanList();
   const kodeSesi = useSessionCode(sessionId);
+  const { fines, loading: finesLoading, error: finesError } = useFines({
+    sessionId,
+    enabled: isStaff,
+  });
+
   const [confirmation, setConfirmation] = useState<Confirmation>(null);
   const [processing, setProcessing] = useState(false);
   const isSubmittingRef = useRef<boolean>(false);
@@ -71,11 +98,45 @@ export default function SessionControls({ sessionId }: { sessionId: string }) {
     return () => clearTimeout(timer);
   }, [session, tutupSesi, tampilkanToast]);
 
+  const sessionAttendances = useMemo(
+    () => attendances.filter((attendance) => attendance.sessionId === sessionId),
+    [attendances, sessionId],
+  );
+
+  const participantFineRows = useMemo((): ParticipantFineRow[] => {
+    const userMap = new Map<string, User>(praktikanList.map((p) => [p.id, p]));
+    const fineMap = new Map<string, Fine>(fines.map((f) => [f.userId, f]));
+    const attendanceMap = new Map<string, Attendance>(
+      sessionAttendances.map((a) => [a.userId, a]),
+    );
+
+    const participantIds = new Set<string>([
+      ...fineMap.keys(),
+      ...attendanceMap.keys(),
+    ]);
+
+    return Array.from(participantIds)
+      .map((userId) => {
+        const user = userMap.get(userId);
+        return {
+          userId,
+          nama: user?.nama || 'Praktikan',
+          nim: user?.nim || '',
+          fine: fineMap.get(userId) ?? null,
+          attendance: attendanceMap.get(userId) ?? null,
+        };
+      })
+      .sort((a, b) => {
+        const aHasFine = a.fine ? 1 : 0;
+        const bHasFine = b.fine ? 1 : 0;
+        if (aHasFine !== bHasFine) return bHasFine - aHasFine;
+        return a.nama.localeCompare(b.nama);
+      });
+  }, [fines, praktikanList, sessionAttendances]);
+
   if (!session) return null;
 
-  const attendanceCount = attendances.filter(
-    (attendance) => attendance.sessionId === sessionId,
-  ).length;
+  const attendanceCount = sessionAttendances.length;
 
   async function confirmAction() {
     if (processing || isSubmittingRef.current) return;
@@ -164,20 +225,31 @@ export default function SessionControls({ sessionId }: { sessionId: string }) {
 
   if (session.status === 'ditutup') {
     return (
-      <View style={[styles.card, styles.closedCard]}>
-        <View style={styles.statusCopy}>
-          <Text style={styles.cardTitle}>Sesi telah berakhir</Text>
-          <Text style={styles.cardDescription}>
-            Sesi ini sudah ditutup dan tidak dapat dibuka kembali.
-          </Text>
+      <View style={styles.stack}>
+        <View style={[styles.card, styles.closedCard]}>
+          <View style={styles.statusCopy}>
+            <Text style={styles.cardTitle}>Sesi telah berakhir</Text>
+            <Text style={styles.cardDescription}>
+              Sesi ini sudah ditutup dan tidak dapat dibuka kembali.
+            </Text>
+          </View>
         </View>
+
+        {isStaff ? (
+          <SessionFinesCard
+            rows={participantFineRows}
+            fines={fines}
+            loading={finesLoading}
+            error={finesError}
+          />
+        ) : null}
       </View>
     );
   }
 
   if (session.status === 'dibuka') {
     return (
-      <>
+      <View style={styles.stack}>
         <View style={[styles.card, styles.openCard]}>
           <View style={styles.statusCopy}>
             <Text style={styles.cardTitle}>Sesi sedang dibuka</Text>
@@ -216,6 +288,15 @@ export default function SessionControls({ sessionId }: { sessionId: string }) {
           </Pressable>
         </View>
 
+        {isStaff ? (
+          <SessionFinesCard
+            rows={participantFineRows}
+            fines={fines}
+            loading={finesLoading}
+            error={finesError}
+          />
+        ) : null}
+
         <ConfirmationModal
           visible={confirmation === 'close'}
           title="Tutup sesi praktikum?"
@@ -226,7 +307,7 @@ export default function SessionControls({ sessionId }: { sessionId: string }) {
           destructive
           processing={processing}
         />
-      </>
+      </View>
     );
   }
 
@@ -273,6 +354,100 @@ export default function SessionControls({ sessionId }: { sessionId: string }) {
         processing={processing}
       />
     </>
+  );
+}
+
+function SessionFinesCard({
+  rows,
+  fines,
+  loading,
+  error,
+}: {
+  rows: ParticipantFineRow[];
+  fines: Fine[];
+  loading: boolean;
+  error: string | null;
+}) {
+  const activeTotalNominal = fines.reduce(
+    (sum, item) => (item.status === 'cancelled' ? sum : sum + item.nominal),
+    0,
+  );
+  const pendingCount = fines.filter(
+    (item) => item.status === 'pending' || item.status === 'processing',
+  ).length;
+  const paidCount = fines.filter((item) => item.status === 'paid').length;
+
+  return (
+    <View style={styles.card}>
+      <View style={styles.finesHeader}>
+        <View style={styles.finesHeaderText}>
+          <Text style={styles.cardTitle}>Status Denda Peserta</Text>
+          <Text style={styles.cardDescription}>
+            {fines.length > 0
+              ? `${fines.length} peserta terlambat · ${pendingCount} belum lunas · ${paidCount} lunas`
+              : 'Pantauan keterlambatan dan tagihan denda pada sesi ini.'}
+          </Text>
+        </View>
+        {fines.length > 0 ? <Badge label={`${fines.length} Denda`} tone="warning" /> : null}
+      </View>
+
+      {fines.length > 0 ? (
+        <View style={styles.finesTotalRow}>
+          <Text style={styles.finesTotalLabel}>Total Denda Aktif</Text>
+          <MoneyText value={activeTotalNominal} />
+        </View>
+      ) : null}
+
+      {loading ? (
+        <View style={styles.finesStateRow}>
+          <ActivityIndicator size="small" color={Palette.primary} />
+          <Text style={styles.finesStateText}>Memuat status denda...</Text>
+        </View>
+      ) : error ? (
+        <Text style={styles.finesErrorText}>{error}</Text>
+      ) : rows.length === 0 ? (
+        <Text style={styles.finesEmptyText}>
+          Belum ada catatan kehadiran atau denda keterlambatan pada sesi ini.
+        </Text>
+      ) : (
+        <View style={styles.finesList}>
+          {rows.map((row) => {
+            const fine = row.fine;
+            const statusMeta = fine ? FINE_STATUS_BADGE[fine.status] : null;
+            return (
+              <View key={row.userId} style={styles.fineRow}>
+                <View style={styles.fineRowLeft}>
+                  <Text style={styles.fineRowName} numberOfLines={1}>
+                    {row.nama}
+                  </Text>
+                  <Text style={styles.fineRowMeta} numberOfLines={1}>
+                    {row.nim ? `${row.nim} · ` : ''}
+                    {fine
+                      ? `Terlambat ${fine.jumlahMenitTerlambat} menit`
+                      : 'Hadir tepat waktu'}
+                  </Text>
+                </View>
+
+                <View style={styles.fineRowRight}>
+                  {fine && statusMeta ? (
+                    <>
+                      <MoneyText
+                        value={fine.nominal}
+                        strikethrough={fine.status === 'cancelled'}
+                        style={styles.fineRowMoney}
+                      />
+                      <Badge label={statusMeta.label} tone={statusMeta.tone} />
+                    </>
+                  ) : (
+                    <Badge label="Tanpa Denda" tone="outline" />
+                  )}
+                </View>
+              </View>
+            );
+          })}
+        </View>
+      )}
+    </View>
   );
 }
 
@@ -323,6 +498,9 @@ function ConfirmationModal({
 }
 
 const styles = StyleSheet.create({
+  stack: {
+    gap: Spacing.three,
+  },
   // Kartu solid, latar sama dengan kartu lain di aplikasi.
   card: {
     backgroundColor: '#F7F6FB',
@@ -389,6 +567,86 @@ const styles = StyleSheet.create({
   attendanceCount: {
     color: Palette.text,
     fontWeight: '700',
+  },
+  finesHeader: {
+    alignItems: 'flex-start',
+    flexDirection: 'row',
+    gap: Spacing.two,
+    justifyContent: 'space-between',
+  },
+  finesHeaderText: {
+    flex: 1,
+    gap: Spacing.one,
+  },
+  finesTotalRow: {
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderColor: Palette.border,
+    borderRadius: 16,
+    borderWidth: 1,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  finesTotalLabel: {
+    color: Palette.textSecondary,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  finesStateRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: Spacing.two,
+    paddingVertical: Spacing.one,
+  },
+  finesStateText: {
+    color: Palette.textSecondary,
+    fontSize: 13,
+  },
+  finesErrorText: {
+    color: Palette.danger,
+    fontSize: 13,
+  },
+  finesEmptyText: {
+    color: Palette.textMuted,
+    fontSize: 13,
+    lineHeight: 19,
+  },
+  finesList: {
+    gap: Spacing.two,
+  },
+  fineRow: {
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderColor: Palette.border,
+    borderRadius: 16,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: Spacing.two,
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  fineRowLeft: {
+    flex: 1,
+    gap: 2,
+  },
+  fineRowName: {
+    color: Palette.text,
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  fineRowMeta: {
+    color: Palette.textMuted,
+    fontSize: 12,
+  },
+  fineRowRight: {
+    alignItems: 'flex-end',
+    gap: 4,
+  },
+  fineRowMoney: {
+    alignSelf: 'flex-end',
   },
   primaryButton: {
     alignItems: 'center',
