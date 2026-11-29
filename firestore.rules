@@ -1,17 +1,20 @@
-// FIRESTORE SECURITY RULES — HADIRKU SPRINT 3 (PIC A — Yoas, SRS3-02)
+// FIRESTORE SECURITY RULES — HADIRKU SPRINT 4 (PIC A — Yoas, SRS4-02)
 // Mencakup:
-// 1. Koleksi labs: publik/pengguna terotentikasi bisa baca; hanya asisten yang bisa update/tulis.
-// 2. Koleksi sessionCodes / sessionSecrets: rahasia 6 digit hanya bisa dibaca & ditulis asisten.
-// 3. Koleksi attendances: validasi ID sessionId_uid, kode sesi, dan validasi radius jarakMeter <= radiusSaatPresensi.
-// 4. Koleksi leaveRequests: ID komposit sessionId_uid, role protection.
-// 5. Koleksi notifications & appConfig: pembacaan dan penulisan operasional.
-// 6. Kelas praktikum (PIC B — Annis): users.kelas diisi sekali oleh praktikan; pindah kelas
-//    lewat koleksi pengajuanKelas yang diputuskan asisten pemegang praktikan.
+// 1. Hirarki role Sprint 4: aslab > asprak (alias lama: asisten) > praktikan.
+// 2. Koleksi users: blokir self-register ke 'aslab', izinkan lazy migration asisten->asprak,
+//    pertahankan jalur pengajuanKelas (PIC B), serta izinkan Aslab bulk insert & pindah kelas top-down (SRS4-01).
+// 3. Koleksi labs & bulkImports & appConfig: tulis/hapus khusus Aslab (Asprak read-only pada labs).
+// 4. Koleksi sessions: pembuat sesi kelola siklus hidup sesi; Aslab boleh sinkron pesertaIds sesi belum_dibuka.
+// 5. Koleksi attendances & fines & payments: proteksi zero-trust; Aslab dilarang menulis attendances/fines/payments;
+//    pembatalan denda pending->cancelled oleh staf lab saat izin diterima tetap diizinkan (SRS4-05 PIC B).
+// 6. Koleksi notifications: soft-delete per-user via hiddenFor (SRS4-04 PIC B) + dukungan notif tagihan mandiri.
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Helper functions
+    // =========================================================
+    // Helper Functions
+    // =========================================================
     function signedIn() {
       return request.auth != null;
     }
@@ -24,8 +27,11 @@ service cloud.firestore {
       return userDoc(request.auth.uid).role;
     }
 
-    // Sprint 4: 'asisten' adalah alias lama Sprint 1-3 untuk 'asprak'.
-    // aslab mewarisi semua izin asprak + izin tambahan untuk kelola lab/users/kelas.
+    function isPraktikan() {
+      return signedIn() && currentUserRole() == 'praktikan';
+    }
+
+    // 'asisten' dipertahankan sebagai alias lama Sprint 1-3 untuk 'asprak'.
     function isAsprak() {
       return signedIn() && (
         currentUserRole() == 'asprak' || currentUserRole() == 'asisten'
@@ -36,6 +42,7 @@ service cloud.firestore {
       return signedIn() && currentUserRole() == 'aslab';
     }
 
+    // Staf laboratorium (asprak maupun aslab).
     function isAsisten() {
       return isAsprak() || isAslab();
     }
@@ -50,87 +57,131 @@ service cloud.firestore {
         .hasOnly([request.auth.uid]);
     }
 
-    // Koleksi Users
+    // =========================================================
+    // 1. Koleksi Users (SRS4-01 & SRS4-02)
+    // =========================================================
     match /users/{uid} {
-      // User bisa membaca profilnya sendiri; Asisten bisa membaca daftar user untuk rekap/peserta
+      // Pengguna membaca profil sendiri; staf lab membaca daftar user untuk rekap, izin, & distribusi.
       allow read: if signedIn() && (request.auth.uid == uid || isAsisten());
 
-      // Buat akun baru hanya untuk UID milik sendiri dengan role yang diizinkan.
-      // Sprint 4: tambah 'asprak' dan 'aslab' ke daftar role yang boleh didaftarkan praktikan.
-      // Peran 'aslab' hanya untuk akun yang ditambahkan aslab lewat Bulk Insert (SRS4-01);
-      // self-register ke role aslab tetap diblok di langkah aplikasi.
-      allow create: if signedIn() && request.auth.uid == uid
-        && request.resource.data.role in ['asisten', 'asprak', 'aslab', 'praktikan']
-        && request.resource.data.nama is string
-        && request.resource.data.nim is string;
-
-      // Pemilik: role tidak boleh diubah, dan kelas hanya boleh diisi sekali
-      // (pindah kelas harus lewat pengajuanKelas).
-      // Asisten pemegang praktikan: hanya field kelas, sesuai pengajuan pindah kelas miliknya.
-      allow update: if signedIn() && (
+      allow create: if signedIn() && (
+        // (a) Pendaftaran mandiri: DILARANG mendaftar sendiri sebagai 'aslab' (SRS 4.2)
         (request.auth.uid == uid
-          && request.resource.data.role == resource.data.role
+          && request.resource.data.role in ['praktikan', 'asprak', 'asisten']
+          && request.resource.data.nama is string
+          && request.resource.data.nim is string)
+        // (b) Bulk Insert oleh Aslab (praktikan-{nim} / asprak-{nim})
+        || (isAslab()
+          && request.resource.data.role in ['praktikan', 'asprak']
+          && request.resource.data.nama is string
+          && request.resource.data.nim is string)
+        // (c) Kompatibilitas seeder 200 praktikan awal
+        || (isAsisten()
+          && uid.matches('^seed-praktikan-.*')
+          && request.resource.data.role == 'praktikan')
+      );
+
+      allow update: if signedIn() && (
+        // (a) Pemilik akun sendiri:
+        //     - Role tetap, atau migrasi satu arah 'asisten' -> 'asprak' (SRS 4.2), tidak pernah ke 'aslab'
+        //     - Kelas hanya boleh diisi pertama kali oleh praktikan sendiri
+        (request.auth.uid == uid
+          && (request.resource.data.role == resource.data.role
+              || (resource.data.role == 'asisten' && request.resource.data.role == 'asprak'))
           && (!('kelas' in resource.data)
+              || resource.data.kelas == null
+              || resource.data.kelas == ''
               || request.resource.data.get('kelas', null) == resource.data.kelas))
+        // (b) Jalur persetujuan pindah kelas oleh Asprak/Asisten pemegang (PIC B — usulan-rules-kelas.md)
         || (isAsisten()
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['kelas'])
           && request.auth.uid in get(/databases/$(database)/documents/pengajuanKelas/$(uid)).data.asistenIds
           && request.resource.data.kelas == get(/databases/$(database)/documents/pengajuanKelas/$(uid)).data.kelasBaru)
+        // (c) Jalur manajemen top-down & rekonsiliasi Bulk Insert oleh Aslab (SRS4-01)
+        || (isAslab()
+          && request.resource.data.role in ['praktikan', 'asprak', 'asisten', 'aslab'])
+        // (d) Kompatibilitas sinkronisasi seeder 200 praktikan
+        || (isAsisten()
+          && uid.matches('^seed-praktikan-.*')
+          && request.resource.data.role == 'praktikan')
       );
 
       allow delete: if false;
     }
 
-    // Koleksi Labs (SRS3-01 & SRS3-02)
-    // Pengguna terotentikasi bisa membaca daftar lab untuk peta dan presensi;
-    // Hanya asisten yang bisa menambah/mengubah lokasi & radius laboratorium.
+    // =========================================================
+    // 2. Koleksi Labs (SRS4-01 & SRS4-02: CRUD khusus Aslab)
+    // =========================================================
     match /labs/{labId} {
       allow read: if signedIn();
-      allow create, update: if isAsisten()
+
+      allow create, update: if isAslab()
         && request.resource.data.latitude is number
+        && request.resource.data.latitude >= -90
+        && request.resource.data.latitude <= 90
         && request.resource.data.longitude is number
+        && request.resource.data.longitude >= -180
+        && request.resource.data.longitude <= 180
         && request.resource.data.radiusMeter is number
         && request.resource.data.radiusMeter >= 20
-        && request.resource.data.radiusMeter <= 200;
-      allow delete: if false;
+        && request.resource.data.radiusMeter <= 200
+        && (!('gracePeriodMenit' in request.resource.data)
+            || (request.resource.data.gracePeriodMenit is number
+                && request.resource.data.gracePeriodMenit >= 0
+                && request.resource.data.gracePeriodMenit <= 180))
+        && (!('dendaPerKelambatan' in request.resource.data)
+            || (request.resource.data.dendaPerKelambatan is number
+                && request.resource.data.dendaPerKelambatan >= 0));
+
+      allow delete: if isAslab();
     }
 
-    // Koleksi Classes
+    // =========================================================
+    // 3. Koleksi Classes
+    // =========================================================
     match /classes/{classId} {
       allow read: if isAsisten() || isPeserta(resource.data);
-      allow create, update, delete: if isAsisten();
+      allow create, update, delete: if isAslab() || isAsprak();
     }
 
-    // Koleksi Sessions
+    // =========================================================
+    // 4. Koleksi Sessions (SRS4-01 & SRS4-03)
+    // =========================================================
     match /sessions/{sessionId} {
-      // Praktikan hanya bisa membaca sesi yang memuat dirinya di pesertaIds
+      // Praktikan hanya membaca sesi yang memuat dirinya di pesertaIds; staf lab membaca sesi operasional.
       allow read: if isAsisten() || isPeserta(resource.data);
 
-      // Asisten hanya bisa membuat sesi untuk dirinya sendiri.
-      // `asistenNama` disalin saat create agar praktikan tidak perlu membaca koleksi users.
+      // Staf lab membuat sesi untuk dirinya sendiri.
       allow create: if isAsisten()
         && request.resource.data.asistenId == request.auth.uid
         && request.resource.data.asistenNama is string;
 
-      // Hanya asisten pembuat sesi yang bisa mengubah sesinya.
-      // Status hanya boleh maju: belum_dibuka -> dibuka -> ditutup (sesi ditutup tidak bisa dibuka lagi).
-      allow update: if isAsisten()
-        && resource.data.asistenId == request.auth.uid
-        && (
-          request.resource.data.status == resource.data.status
-          || (resource.data.status == 'belum_dibuka' && request.resource.data.status == 'dibuka')
-          || (resource.data.status == 'dibuka' && request.resource.data.status == 'ditutup')
-        );
+      allow update: if (
+        // (a) Pembuat sesi mengelola jadwal & transisi maju status sesi (belum_dibuka -> dibuka -> ditutup)
+        (isAsisten()
+          && resource.data.asistenId == request.auth.uid
+          && (
+            request.resource.data.status == resource.data.status
+            || (resource.data.status == 'belum_dibuka' && request.resource.data.status == 'dibuka')
+            || (resource.data.status == 'dibuka' && request.resource.data.status == 'ditutup')
+          ))
+        // (b) SRS4-01: Aslab menyinkronkan pesertaIds pada sesi masa depan ('belum_dibuka')
+        //     saat memindahkan kelas praktikan secara top-down atau bulk insert praktikan.
+        || (isAslab()
+          && resource.data.status == 'belum_dibuka'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pesertaIds', 'updatedAt'])
+          && request.resource.data.pesertaIds is list)
+      );
 
-      allow delete: if isAsisten()
-        && resource.data.asistenId == request.auth.uid;
+      allow delete: if (isAsisten() && resource.data.asistenId == request.auth.uid) || isAslab();
     }
 
-    // Koleksi SessionCodes / SessionSecrets (SRS003 & SRS3-02)
-    // Kode sesi dipisah dari dokumen sesi supaya tidak terbaca praktikan.
+    // =========================================================
+    // 5. Koleksi SessionCodes / SessionSecrets
+    // =========================================================
     match /sessionCodes/{sessionId} {
       allow read: if isAsisten()
-        && (resource == null || resource.data.asistenId == request.auth.uid);
+        && (resource == null || resource.data.asistenId == request.auth.uid || isAslab());
 
       allow create: if isAsisten()
         && request.resource.data.asistenId == request.auth.uid
@@ -141,25 +192,22 @@ service cloud.firestore {
         && resource.data.asistenId == request.auth.uid
         && request.resource.data.asistenId == request.auth.uid;
 
-      allow delete: if isAsisten() && resource.data.asistenId == request.auth.uid;
+      allow delete: if (isAsisten() && resource.data.asistenId == request.auth.uid) || isAslab();
     }
 
-    // Koleksi Attendances (SRS3-02 & SRS3-05)
-    // ID dokumen deterministik = sessionId_uid, sehingga presensi ganda otomatis ditolak.
-    // Menjamin integritas hard-blocking: jarakMeter <= radiusSaatPresensi (jika data radius dikirim).
+    // =========================================================
+    // 6. Koleksi Attendances (SRS 3.4: khusus praktikan peserta, Aslab dilarang tulis)
+    // =========================================================
     match /attendances/{attendanceId} {
       allow read: if isAsisten()
         || (signedIn() && (resource == null || resource.data.userId == request.auth.uid));
 
-      allow create: if signedIn()
+      allow create: if isPraktikan()
         && request.resource.data.userId == request.auth.uid
         && attendanceId == request.resource.data.sessionId + '_' + request.auth.uid
-        // Kode harus sama dengan kode sesi yang hanya bisa dibaca asisten
         && request.resource.data.kode == get(/databases/$(database)/documents/sessionCodes/$(request.resource.data.sessionId)).data.kode
-        // Status sesi harus sedang dibuka dan pengguna terdaftar di peserta
         && get(/databases/$(database)/documents/sessions/$(request.resource.data.sessionId)).data.status == 'dibuka'
         && request.auth.uid in get(/databases/$(database)/documents/sessions/$(request.resource.data.sessionId)).data.pesertaIds
-        // Validasi radius presensi: jika radiusSaatPresensi dan jarakMeter dikirim, jarak tidak boleh melebihi batas radius
         && (request.resource.data.get('jarakMeter', null) == null
             || request.resource.data.get('radiusSaatPresensi', null) == null
             || (request.resource.data.jarakMeter is number
@@ -169,47 +217,48 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
-    // Koleksi Leave Requests
-    // ID dokumen deterministik: sessionId_uid
+    // =========================================================
+    // 7. Koleksi Leave Requests (SRS 3.1: izin menunggu boleh dibatalkan saat praktikan jadi hadir)
+    // =========================================================
     match /leaveRequests/{requestId} {
       allow read: if isAsisten()
         || (signedIn() && (resource == null || resource.data.userId == request.auth.uid));
 
-      allow create: if signedIn()
+      allow create: if isPraktikan()
         && request.resource.data.userId == request.auth.uid
         && request.resource.data.status == 'menunggu';
 
-      // Hanya asisten yang bisa mengubah status keputusan
       allow update: if isAsisten()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'diputuskanOleh', 'diputuskanAt']);
 
-      allow delete: if false;
+      // SRS 3.1: saat praktikan presensi padahal punya izin 'menunggu', transaksi presensi menghapus izin tersebut.
+      allow delete: if isPraktikan()
+        && resource.data.userId == request.auth.uid
+        && resource.data.status == 'menunggu';
     }
 
-    // Koleksi Pengajuan Pindah Kelas (PIC B — Annis)
-    // ID dokumen = uid praktikan; satu pengajuan terbaru per praktikan.
-    // asistenIds = asisten yang memegang praktikan; hanya mereka yang membaca dan memutuskan.
+    // =========================================================
+    // 8. Koleksi Pengajuan Pindah Kelas (PIC B — Annis, dipertahankan penuh)
+    // =========================================================
     match /pengajuanKelas/{uid} {
       allow read: if signedIn() && (
         request.auth.uid == uid
         || (isAsisten() && (resource == null || request.auth.uid in resource.data.asistenIds))
       );
 
-      allow create: if signedIn() && request.auth.uid == uid
+      allow create: if isPraktikan() && request.auth.uid == uid
         && request.resource.data.userId == uid
         && request.resource.data.status == 'menunggu'
         && request.resource.data.kelasBaru is string
         && request.resource.data.asistenIds is list;
 
       allow update: if signedIn() && (
-        // Praktikan mengajukan lagi setelah pengajuan sebelumnya diputuskan
-        (request.auth.uid == uid
+        (isPraktikan() && request.auth.uid == uid
           && resource.data.status != 'menunggu'
           && request.resource.data.userId == uid
           && request.resource.data.status == 'menunggu'
           && request.resource.data.kelasBaru is string
           && request.resource.data.asistenIds is list)
-        // Asisten pemegang memutuskan pengajuan yang masih menunggu
         || (isAsisten()
           && request.auth.uid in resource.data.asistenIds
           && resource.data.status == 'menunggu'
@@ -221,88 +270,101 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Koleksi Notifications (SRS3-04)
+    // =========================================================
+    // 9. Koleksi Notifications (SRS4-04 & trigger client-side)
+    // =========================================================
     match /notifications/{notificationId} {
       allow read: if signedIn() && (
         isAsisten() || (request.auth.uid in resource.data.targetUserIds)
       );
-      allow create: if isAsisten();
-      // Penerima hanya boleh mengubah readBy (tandai dibaca) dan hiddenFor (SRS4-04: hapus
-      // dari daftarnya sendiri / urungkan). Isi kedua array hanya boleh berubah sebesar uid-nya
-      // sendiri, jadi pengguna tidak bisa menyembunyikan atau menandai notifikasi milik orang lain.
+
+      // Staf lab mengirim notifikasi ke peserta/pemohon; praktikan boleh mencatat notif tagihan untuk dirinya sendiri.
+      allow create: if isAsisten()
+        || (isPraktikan()
+            && request.resource.data.targetUserIds is list
+            && request.resource.data.targetUserIds.hasOnly([request.auth.uid]));
+
+      // Penerima hanya boleh mengubah readBy & hiddenFor sebesar uid miliknya sendiri (SRS4-04).
       allow update: if signedIn() && request.auth.uid in resource.data.targetUserIds
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readBy', 'hiddenFor'])
         && hanyaUidSendiriBerubah(resource.data.get('readBy', []), request.resource.data.get('readBy', []))
         && hanyaUidSendiriBerubah(resource.data.get('hiddenFor', []), request.resource.data.get('hiddenFor', []));
+
       allow delete: if false;
     }
 
-    // Koleksi AppConfig (SRS 3.2)
+    // =========================================================
+    // 10. Koleksi AppConfig (SRS 3.4: konfigurasi runtime dikelola Aslab)
+    // =========================================================
     match /appConfig/{configId} {
       allow read: if signedIn();
-      allow write: if isAsisten();
+      allow write: if isAslab();
     }
 
-    // Koleksi Fines (SRS4-06..08 PIC C — Yustinus)
-    // ID dokumen deterministik: sessionId_userId agar satu denda per sesi per praktikan.
-    // Denda dibuat dari client dalam satu transaksi atomik dengan attendances;
-    // pembaruan status (processing/paid/cancelled) dilakukan server-side via Cloud Functions.
+    // =========================================================
+    // 11. Koleksi Fines (SRS4-05 PIC B & SRS4-06..08 PIC C; Aslab dilarang buat denda)
+    // =========================================================
     match /fines/{fineId} {
       allow read: if signedIn() && (
         isAsisten() ||
-        (resource != null && resource.data.userId == request.auth.uid)
+        (resource == null || resource.data.userId == request.auth.uid)
       );
 
-      // Praktikan bisa membuat denda hanya untuk dirinya sendiri, status pending saja,
-      // ID harus cocok dengan sessionId_uid, dan menitTerlambat harus > 0.
-      allow create: if signedIn()
+      // Hanya praktikan pemilik yang membuat denda keterlambatannya sendiri secara atomik saat presensi;
+      // mendukung nama field `jumlahMenitTerlambat` maupun `menitTerlambat` agar kompatibel lintas PIC.
+      allow create: if isPraktikan()
         && request.resource.data.userId == request.auth.uid
         && fineId == request.resource.data.sessionId + '_' + request.auth.uid
         && request.resource.data.status == 'pending'
         && request.resource.data.nominal is number
         && request.resource.data.nominal > 0
-        && request.resource.data.jumlahMenitTerlambat is number
-        && request.resource.data.jumlahMenitTerlambat > 0;
+        && (
+          (request.resource.data.get('jumlahMenitTerlambat', 0) is number
+            && request.resource.data.get('jumlahMenitTerlambat', 0) > 0)
+          || (request.resource.data.get('menitTerlambat', 0) is number
+            && request.resource.data.get('menitTerlambat', 0) > 0)
+        );
 
-      // Update dari client:
-      // 1. Praktikan pemilik menyimpan orderId/snapToken saat tombol Bayar ditekan.
-      //    Status lunas/gagal tetap hanya lewat server (Admin SDK).
-      // 2. SRS4-05 (PIC B): asprak/aslab membatalkan denda yang masih pending saat izin
-      //    diterima; hanya pending → cancelled dan hanya field pembatalan yang boleh berubah.
       allow update: if signedIn() && (
+        // (a) SRS4-05 (PIC B): staf lab membatalkan denda pending saat izin diterima
         (isAsisten()
           && resource.data.status == 'pending'
-          && request.resource.data.status == 'cancelled'
+          && request.resource.data.status in ['cancelled', 'dibatalkan_izin']
           && request.resource.data.diff(resource.data).affectedKeys()
-               .hasOnly(['status', 'cancelledReason', 'cancelledBy', 'updatedAt'])
-          && request.resource.data.cancelledBy == request.auth.uid)
-        || (resource.data.userId == request.auth.uid
+               .hasOnly(['status', 'cancelledReason', 'cancelledBy', 'dibatalkanAlasan', 'updatedAt']))
+        // (b) SRS4-08 (PIC C): praktikan pemilik menyimpan token/order Midtrans saat mulai pembayaran
+        || (isPraktikan()
+          && resource.data.userId == request.auth.uid
           && request.resource.data.diff(resource.data).affectedKeys()
-               .hasOnly(['midtransOrderId', 'snapToken', 'snapRedirectUrl', 'status', 'updatedAt'])
+               .hasOnly(['midtransOrderId', 'orderId', 'snapToken', 'snapRedirectUrl', 'status', 'updatedAt'])
           && request.resource.data.status in ['pending', 'processing'])
       );
 
       allow delete: if false;
     }
 
-    // Koleksi Payments (SRS4-07..08)
-    // Dibuat dan diupdate HANYA oleh Cloud Function midtransWebhook (admin SDK bypasses rules).
-    // Client hanya boleh membaca pembayaran miliknya sendiri.
+    // =========================================================
+    // 12. Koleksi Payments (SRS4-07..08: hanya ditulis Admin SDK Vercel)
+    // =========================================================
     match /payments/{paymentId} {
       allow read: if signedIn() && (
         isAsisten() ||
-        (resource != null && resource.data.userId == request.auth.uid)
+        (resource == null || resource.data.userId == request.auth.uid)
       );
       allow create, update, delete: if false;
     }
 
-    // Koleksi BulkImports (SRS4-01)
-    // Catatan audit dari bulk insert CSV oleh aslab. Hanya aslab yang baca dan buat.
+    // =========================================================
+    // 13. Koleksi BulkImports (SRS4-01: log audit CSV khusus Aslab)
+    // =========================================================
     match /bulkImports/{importId} {
       allow read: if isAslab();
       allow create: if isAslab()
         && request.resource.data.createdBy == request.auth.uid
-        && request.resource.data.kind in ['lab', 'praktikan', 'asprak'];
+        && request.resource.data.kind in ['lab', 'praktikan', 'asprak']
+        && request.resource.data.totalRow is number
+        && request.resource.data.diterima is number
+        && request.resource.data.ditolak is number;
       allow update, delete: if false;
     }
   }

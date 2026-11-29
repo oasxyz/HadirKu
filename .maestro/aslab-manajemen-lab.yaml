@@ -1,0 +1,35 @@
+# Aslab (SRS4-01 — PIC A): buka Dashboard -> Kelola Lab -> Bulk Import CSV (Contoh Uji)
+# -> Distribusi Praktikan (buka dialog pindah kelas lalu batalkan supaya data tidak berubah).
+appId: com.oasxyz.HadirKu
+---
+- runFlow:
+    file: subflows/masuk.yaml
+    env:
+      EMAIL: ${ASLAB_EMAIL}
+      SANDI: ${ASLAB_SANDI}
+- tapOn: "Dashboard"
+- extendedWaitUntil:
+    visible: "Ringkasan Lab"
+    timeout: 20000
+- tapOn: "Lab"
+- extendedWaitUntil:
+    visible: "Kelola Laboratorium"
+    timeout: 15000
+- assertVisible: "+ Tambah Lab"
+- tapOn: "Bulk CSV"
+- extendedWaitUntil:
+    visible: "Bulk Import CSV"
+    timeout: 15000
+- tapOn: "Contoh Uji"
+- assertVisible: 'Hasil Parse.*'
+- tapOn: "Bersihkan"
+- back
+- back
+- extendedWaitUntil:
+    visible: "Ringkasan Lab"
+    timeout: 15000
+- tapOn: "Praktikan"
+- extendedWaitUntil:
+    visible: "Distribusi Praktikan"
+    timeout: 15000
+- assertVisible: "Total Praktikan"
