@@ -11,7 +11,8 @@ import { Palette } from '@/constants/theme';
 
 import type { BarisAsprak } from './data-dashboard';
 
-function LembarBawah({
+/** Lembar dari bawah bergaya HadirKu; dipakai juga di Matkul & Kelas. */
+export function LembarBawah({
   terbuka,
   onTutup,
   judul,

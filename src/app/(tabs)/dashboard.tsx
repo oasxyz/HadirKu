@@ -13,7 +13,10 @@ import { JadwalLabHariIni, Pengalih } from '@/components/dashboard/jadwal-lab';
 import { KartuBerlangsung, KartuDenda, KartuRingkas, KartuRiwayatRingkas } from '@/components/dashboard/kartu-dashboard';
 import { LembarAsprak } from '@/components/dashboard/lembar-bawah';
 import { RiwayatDashboard, type JenisRiwayat } from '@/components/dashboard/riwayat-dashboard';
+import { KelolaAslab } from '@/components/dashboard/kelola-aslab';
 import { useDashboardAslab } from '@/components/dashboard/use-dashboard-aslab';
+import { useKelasPraktikum } from '@/hooks/use-kelas';
+import { kelompokkanMatkul } from '@/utils/kelas-praktikum';
 import { IlustrasiLab } from '@/components/ilustrasi';
 import { KartuKosong } from '@/components/kartu-kosong';
 import { gradientStyle } from '@/components/screen-background';
@@ -59,6 +62,8 @@ function useSekarang(): Date {
 export default function DashboardAslabScreen() {
   const currentUser = useCurrentUser();
   const data = useDashboardAslab();
+  const { kelas: kelasPraktikum } = useKelasPraktikum();
+  const matkul = kelompokkanMatkul(kelasPraktikum);
   const sekarang = useSekarang();
 
   const [tab, setTab] = useState<Tab>('hari');
@@ -190,6 +195,14 @@ export default function DashboardAslabScreen() {
 
           <SectionTitle title="Jadwal Lab Hari Ini" />
           <JadwalLabHariIni jadwal={hitung.jadwal} sekarang={sekarang} />
+
+          <SectionTitle title="Kelola" />
+          <KelolaAslab
+            jumlahLab={hitung.labs.length}
+            jumlahMatkul={matkul.length}
+            jumlahKelas={kelasPraktikum.length}
+            kelasTanpaAsprak={matkul.reduce((n, m) => n + m.tanpaAsprak, 0)}
+          />
         </>
       ) : (
         <>
