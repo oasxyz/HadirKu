@@ -29,12 +29,14 @@ import { useSesiSemuaAsisten } from '@/components/peta/use-sesi-semua-asisten';
 import { useCurrentUser } from '@/context/auth-context';
 import { isAslabLike } from '@/types';
 import { useLabs } from '@/hooks/use-labs';
+import { useKelasPraktikum } from '@/hooks/use-kelas';
 import { useSessions } from '@/hooks/use-sessions';
 import { usePraktikanList } from '@/hooks/use-users';
 import { kirimNotifikasi, pesanJadwalBerubah } from '@/services/notifications';
 import type { Session } from '@/types';
 import { getAuthErrorMessage } from '@/utils/auth-error';
 import { cariBentrokAsisten, cariBentrokLab } from '@/utils/bentrok-lab';
+import { cariBentrokKelas, opsiFormSesi } from '@/utils/kelas-praktikum';
 import { formatTanggalSingkat } from '@/utils/format';
 import { JAM_BUKA_LAB, JAM_TUTUP_LAB, validasiWaktuSesi } from '@/utils/waktu-sesi';
 import { Logger } from '@/utils/logger';
@@ -162,8 +164,27 @@ function JadwalFormContent({
     return d;
   });
 
+  // Matkul & Kelas: asprak hanya bisa memilih matkul dan kelas yang dia ampu; aslab semua kelas.
+  // Bila aslab belum membuat kelas sama sekali, form tetap memakai daftar lengkap (perilaku lama).
+  const { kelas: daftarKelas, siap: kelasSiap } = useKelasPraktikum();
+  // React Compiler sudah memoisasi nilai turunan ini, jadi tanpa useMemo manual.
+  const opsiKelas = opsiFormSesi(daftarKelas, currentUser?.id ?? '', isAslabLike(currentUser?.role));
+  const kelasTerpilih = opsiKelas.kelasDari(praktikum, kelasLab);
+  const tanpaKelasDiampu = kelasSiap && opsiKelas.praktikum !== null && opsiKelas.praktikum.length === 0;
+
   // Opsi dropdown praktikum; nama lama di luar daftar tetap muncul saat sesi diubah.
-  const opsiPraktikumForm = useMemo(() => opsiPraktikum(initial?.praktikum), [initial?.praktikum]);
+  const opsiPraktikumForm = (() => {
+    if (opsiKelas.praktikum === null) return opsiPraktikum(initial?.praktikum);
+    const daftar = [...opsiKelas.praktikum];
+    if (initial?.praktikum && !daftar.includes(initial.praktikum)) daftar.push(initial.praktikum);
+    return daftar.map((nama) => ({ label: nama, value: nama }));
+  })();
+
+  const kelasBoleh = praktikum ? opsiKelas.kelasPer(praktikum) : null;
+  const opsiKelasForm =
+    kelasBoleh === null
+      ? OPSI_KELAS
+      : OPSI_KELAS.filter((o) => kelasBoleh.includes(o.value) || o.value === initial?.kelasLab);
 
   // Opsi Dropdown Lab
   const labOptions = useMemo(
@@ -219,6 +240,9 @@ function JadwalFormContent({
     if (error) setError(null);
     if (kelas === kelasLab) return;
     setKelasLab(kelas);
+    // Lab bawaan kelas (Matkul & Kelas) mengisi langkah 2; tetap bisa diganti bila lab penuh.
+    const labKelas = opsiKelas.kelasDari(praktikum, kelas)?.labId;
+    if (labKelas) setLabIdState(labKelas);
     const anggota = praktikanList.filter((p) => p.kelas === kelas).map((p) => p.id);
     setPesertaIds(anggota);
     setHalamanPeserta(0);
@@ -238,6 +262,7 @@ function JadwalFormContent({
   // Validasi per langkah supaya kesalahan ketahuan sebelum pindah ke langkah berikutnya.
   function validasiLangkah(l: Langkah): string | null {
     if (l === 1) {
+      if (tanpaKelasDiampu && !isEdit) return 'Kamu belum mengampu kelas mana pun. Minta aslab mengatur di Matkul & Kelas.';
       if (!praktikum.trim()) return 'Pilih nama praktikum';
       if (!kelasLab) return 'Pilih kelas praktikum';
     }
@@ -268,6 +293,13 @@ function JadwalFormContent({
         : null;
       if (bentrokSendiri) {
         return `Kamu sudah mengajar ${bentrokSendiri.praktikum} ${bentrokSendiri.kelasLab} pukul ${bentrokSendiri.jamMulai}–${bentrokSendiri.jamSelesai} di hari yang sama. Pilih jam lain.`;
+      }
+      // Satu kelas hanya satu sesi di jam yang sama, termasuk sesi buatan rekan pengampu.
+      const kelasId = kelasTerpilih?.id ?? initial?.kelasId;
+      const bentrokKelas = kelasId ? cariBentrokKelas(semuaSesi, { ...rencana, kelasId }, sessionId) : null;
+      if (bentrokKelas) {
+        const pembuat = bentrokKelas.asistenNama ? `${bentrokKelas.asistenNama} sudah` : 'Sudah ada yang';
+        return `${pembuat} membuat sesi ${bentrokKelas.praktikum} ${bentrokKelas.kelasLab} pukul ${bentrokKelas.jamMulai}–${bentrokKelas.jamSelesai}. Sesi itu juga tampil di Beranda-mu; pilih jam lain.`;
       }
       // Lab tidak boleh dipakai dua sesi di jam yang tumpang tindih (termasuk sesi asisten lain).
       const bentrok = cariBentrokLab(semuaSesi, rencana, sessionId);
@@ -323,6 +355,8 @@ function JadwalFormContent({
       jamMulai: jamMulaiStr,
       jamSelesai: jamSelesaiStr,
       pesertaIds,
+      // Matkul & Kelas: tautan ke kelas; hak kelola sesi dibaca dari pengampu kelas ini.
+      ...((kelasTerpilih?.id ?? initial?.kelasId) ? { kelasId: kelasTerpilih?.id ?? initial?.kelasId } : {}),
     };
 
     try {
@@ -399,12 +433,24 @@ function JadwalFormContent({
           <GlassCard style={styles.card}>
             <Text style={styles.cardSectionHeader}>Informasi Sesi</Text>
 
+            {tanpaKelasDiampu && !isEdit ? (
+              <Text style={styles.kelasInfo}>
+                Kamu belum mengampu kelas mana pun. Minta aslab menambahkanmu di Matkul &amp; Kelas.
+              </Text>
+            ) : null}
+
             <SelectField
               label="Nama Praktikum"
               value={praktikum}
               options={opsiPraktikumForm}
               onSelect={(nama) => {
                 setPraktikum(nama);
+                // Kelas yang tidak diampu di matkul baru dikosongkan.
+                const boleh = opsiKelas.kelasPer(nama);
+                if (boleh !== null && kelasLab && !boleh.includes(kelasLab)) {
+                  setKelasLab('');
+                  setPesertaIds([]);
+                }
                 if (error) setError(null);
               }}
               error={Boolean(error && !praktikum.trim())}
@@ -414,13 +460,16 @@ function JadwalFormContent({
               <SelectField
                 label="Kelas"
                 value={kelasLab}
-                options={OPSI_KELAS}
+                options={opsiKelasForm}
                 onSelect={pilihKelas}
                 error={Boolean(error && !kelasLab)}
               />
               {kelasLab ? (
                 <Text style={styles.kelasInfo}>
                   {jumlahAnggotaKelas} praktikan kelas {kelasLab} otomatis jadi peserta
+                  {kelasTerpilih && kelasTerpilih.asprakIds.length > 1
+                    ? ` · diampu ${kelasTerpilih.asprakIds.length} asprak`
+                    : ''}
                 </Text>
               ) : null}
             </View>

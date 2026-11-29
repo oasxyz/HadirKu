@@ -32,6 +32,7 @@ export function useSesiSemuaAsisten() {
           const data = d.data();
           sessions.push({
             id: d.id,
+            kelasId: typeof data.kelasId === 'string' ? data.kelasId : undefined,
             labId: typeof data.labId === 'string' ? data.labId : undefined,
             praktikum: data.praktikum ?? '',
             kelasLab: data.kelasLab ?? '',
