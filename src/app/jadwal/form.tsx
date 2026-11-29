@@ -7,7 +7,6 @@ import {
   Modal,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -982,6 +981,27 @@ const NAMA_BULAN = [
   'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
   'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
 ] as const;
+const BULAN_PENDEK = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
+  'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+] as const;
+const BARIS_INDEKS_BULAN = [
+  [0, 1, 2],
+  [3, 4, 5],
+  [6, 7, 8],
+  [9, 10, 11],
+] as const;
+const TINGGI_ISI_KALENDER_MODAL = 276;
+
+type PickerViewMode = 'days' | 'months' | 'years';
+
+interface ModalCalendarCell {
+  date: Date;
+  ymd: string;
+  day: number;
+  inMonth: boolean;
+  disabled: boolean;
+}
 
 function getSeninAwal(date: Date): Date {
   const copy = new Date(date.getFullYear(), date.getMonth(), date.getDate());
@@ -991,9 +1011,18 @@ function getSeninAwal(date: Date): Date {
   return copy;
 }
 
+function potongBaris<T>(items: readonly T[], ukuran: number): T[][] {
+  const hasil: T[][] = [];
+  for (let i = 0; i < items.length; i += ukuran) {
+    hasil.push(items.slice(i, i + ukuran));
+  }
+  return hasil;
+}
+
 /**
- * SRS4-02: Pemilih tanggal sesi dengan navigasi bulan & tahun bebas mundur-maju
- * sehingga pembuatan sesi beberapa bulan atau lintas tahun ke depan mudah dipilih.
+ * SRS4-02: Pemilih tanggal sesi bergaya Google Calendar dengan ukuran terkunci:
+ * - Klik pil Bulan -> muncul Grid 12 Bulan (Jan-Des) tanpa ubah tinggi modal
+ * - Klik pil Tahun -> muncul Grid 12 Tahun tanpa ubah tinggi modal
  */
 function YearExpandDateField({
   label,
@@ -1007,28 +1036,29 @@ function YearExpandDateField({
   onChange: (date: Date) => void;
 }) {
   const [visible, setVisible] = useState(false);
+  const [mode, setMode] = useState<PickerViewMode>('days');
   const [cursor, setCursor] = useState<Date>(() => new Date(value));
+  const [yearPageStart, setYearPageStart] = useState<number>(() => value.getFullYear() - 2);
 
   const minYmd = minimumDate ? dateToYmd(minimumDate) : undefined;
+  const minYear = minimumDate ? minimumDate.getFullYear() : undefined;
+  const minMonth = minimumDate ? minimumDate.getMonth() : undefined;
   const selectedYmd = dateToYmd(value);
   const todayYmdStr = dateToYmd(new Date());
 
   const currentYear = cursor.getFullYear();
   const currentMonth = cursor.getMonth();
 
-  const yearList = useMemo(
-    () => Array.from({ length: 8 }, (_, idx) => currentYear - 1 + idx),
-    [currentYear],
-  );
+  const yearRows = useMemo<number[][]>(() => {
+    const list = Array.from({ length: 12 }, (_, idx) => yearPageStart + idx);
+    return potongBaris(list, 3);
+  }, [yearPageStart]);
 
-  const calendarCells = useMemo(() => {
+  // Selalu 42 sel (6 baris x 7 kolom) supaya tinggi modal tidak loncat antar-bulan
+  const calendarWeekRows = useMemo<ModalCalendarCell[][]>(() => {
     const first = new Date(currentYear, currentMonth, 1);
-    const last = new Date(currentYear, currentMonth + 1, 0);
     const startMonday = getSeninAwal(first);
-    const span = Math.round((last.getTime() - startMonday.getTime()) / (24 * 60 * 60 * 1000));
-    const total = span >= 35 ? 42 : 35;
-
-    return Array.from({ length: total }, (_, idx) => {
+    const cells = Array.from({ length: 42 }, (_, idx) => {
       const d = new Date(startMonday);
       d.setDate(startMonday.getDate() + idx);
       const ymd = dateToYmd(d);
@@ -1040,6 +1070,7 @@ function YearExpandDateField({
         disabled: Boolean(minYmd && ymd < minYmd),
       };
     });
+    return potongBaris(cells, 7);
   }, [currentYear, currentMonth, minYmd]);
 
   const displayLabel = value.toLocaleDateString('id-ID', {
@@ -1051,25 +1082,43 @@ function YearExpandDateField({
 
   function openModal() {
     setCursor(new Date(value));
+    setYearPageStart(value.getFullYear() - 2);
+    setMode('days');
     setVisible(true);
   }
 
-  function stepMonth(delta: number) {
+  function handleStepArrow(delta: -1 | 1) {
+    if (mode === 'years') {
+      setYearPageStart((prev) => prev + delta * 12);
+      return;
+    }
+    if (mode === 'months') {
+      const next = new Date(cursor);
+      next.setFullYear(currentYear + delta, currentMonth, 1);
+      setCursor(next);
+      return;
+    }
     const next = new Date(cursor);
-    next.setMonth(next.getMonth() + delta, 1);
+    next.setMonth(currentMonth + delta, 1);
     setCursor(next);
   }
 
-  function stepYear(delta: number) {
+  function handleChooseMonth(monthIdx: number) {
     const next = new Date(cursor);
-    next.setFullYear(currentYear + delta, currentMonth, 1);
+    next.setFullYear(currentYear, monthIdx, 1);
     setCursor(next);
+    setMode('days');
   }
 
-  function selectYear(yr: number) {
+  function handleChooseYear(yr: number) {
     const next = new Date(cursor);
-    next.setFullYear(yr, currentMonth, 1);
+    const adjustedMonth =
+      minYear !== undefined && minMonth !== undefined && yr === minYear && currentMonth < minMonth
+        ? minMonth
+        : currentMonth;
+    next.setFullYear(yr, adjustedMonth, 1);
     setCursor(next);
+    setMode('days');
   }
 
   return (
@@ -1094,102 +1143,202 @@ function YearExpandDateField({
               </Pressable>
             </View>
 
-            {/* Navigasi Tahun Bebas Mundur-Maju */}
-            <View style={pickerStyles.yearBar}>
-              <Pressable
-                onPress={() => stepYear(-1)}
-                accessibilityLabel="Tahun sebelumnya"
-                style={pickerStyles.iconStep}>
-                <Ionicons name="play-back" size={14} color={Palette.ink} />
-              </Pressable>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={pickerStyles.yearScroll}>
-                {yearList.map((yr) => {
-                  const active = yr === currentYear;
-                  return (
-                    <Pressable
-                      key={yr}
-                      onPress={() => selectYear(yr)}
-                      style={[pickerStyles.yearChip, active && pickerStyles.yearChipActive]}>
-                      <Text
-                        style={[
-                          pickerStyles.yearChipText,
-                          active && pickerStyles.yearChipTextActive,
-                        ]}>
-                        {yr}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </ScrollView>
-              <Pressable
-                onPress={() => stepYear(1)}
-                accessibilityLabel="Tahun berikutnya"
-                style={pickerStyles.iconStep}>
-                <Ionicons name="play-forward" size={14} color={Palette.ink} />
-              </Pressable>
-            </View>
-
-            {/* Navigasi Bulan */}
-            <View style={pickerStyles.monthBar}>
-              <Pressable
-                onPress={() => stepMonth(-1)}
-                accessibilityLabel="Bulan sebelumnya"
-                style={pickerStyles.monthNavBtn}>
-                <Ionicons name="chevron-back" size={18} color={Palette.ink} />
-              </Pressable>
-              <Text style={pickerStyles.monthTitle}>
-                {NAMA_BULAN[currentMonth]} {currentYear}
-              </Text>
-              <Pressable
-                onPress={() => stepMonth(1)}
-                accessibilityLabel="Bulan berikutnya"
-                style={pickerStyles.monthNavBtn}>
-                <Ionicons name="chevron-forward" size={18} color={Palette.ink} />
-              </Pressable>
-            </View>
-
-            {/* Label Hari */}
-            <View style={pickerStyles.dayLabels}>
-              {HARI_SINGKAT.map((h) => (
-                <Text key={h} style={pickerStyles.dayLabelText}>
-                  {h}
-                </Text>
-              ))}
-            </View>
-
-            {/* Grid Tanggal */}
-            <View style={pickerStyles.grid}>
-              {calendarCells.map((cell) => {
-                const isSelected = cell.ymd === selectedYmd;
-                const isToday = cell.ymd === todayYmdStr;
-                return (
-                  <Pressable
-                    key={cell.ymd}
-                    disabled={cell.disabled}
-                    onPress={() => {
-                      onChange(cell.date);
-                      setVisible(false);
-                    }}
+            {/* Baris Pemilih Bulan & Tahun dengan lebar pil tetap */}
+            <View style={pickerStyles.selectorBar}>
+              <View style={pickerStyles.selectorLeft}>
+                <Pressable
+                  onPress={() => setMode((prev) => (prev === 'months' ? 'days' : 'months'))}
+                  accessibilityRole="button"
+                  accessibilityLabel="Pilih bulan"
+                  style={[
+                    pickerStyles.selectorPill,
+                    pickerStyles.monthSelectorPill,
+                    mode === 'months' && pickerStyles.selectorPillActive,
+                  ]}>
+                  <Text
+                    numberOfLines={1}
                     style={[
-                      pickerStyles.cell,
-                      isSelected && pickerStyles.cellSelected,
-                      !isSelected && isToday && pickerStyles.cellToday,
-                      cell.disabled && pickerStyles.cellDisabled,
+                      pickerStyles.selectorPillText,
+                      mode === 'months' && pickerStyles.selectorPillTextActive,
                     ]}>
-                    <Text
-                      style={[
-                        pickerStyles.cellText,
-                        !cell.inMonth && pickerStyles.cellTextOutside,
-                        isSelected && pickerStyles.cellTextSelected,
-                      ]}>
-                      {cell.day}
-                    </Text>
-                  </Pressable>
-                );
-              })}
+                    {NAMA_BULAN[currentMonth]}
+                  </Text>
+                  <Ionicons
+                    name={mode === 'months' ? 'chevron-up' : 'chevron-down'}
+                    size={15}
+                    color={mode === 'months' ? '#FFFFFF' : Palette.ink}
+                  />
+                </Pressable>
+
+                <Pressable
+                  onPress={() => {
+                    if (mode === 'years') {
+                      setMode('days');
+                    } else {
+                      setYearPageStart(currentYear - 2);
+                      setMode('years');
+                    }
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Pilih tahun"
+                  style={[
+                    pickerStyles.selectorPill,
+                    pickerStyles.yearSelectorPill,
+                    mode === 'years' && pickerStyles.selectorPillActive,
+                  ]}>
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      pickerStyles.selectorPillText,
+                      pickerStyles.tabularText,
+                      mode === 'years' && pickerStyles.selectorPillTextActive,
+                    ]}>
+                    {currentYear}
+                  </Text>
+                  <Ionicons
+                    name={mode === 'years' ? 'chevron-up' : 'chevron-down'}
+                    size={15}
+                    color={mode === 'years' ? '#FFFFFF' : Palette.ink}
+                  />
+                </Pressable>
+              </View>
+
+              <View style={pickerStyles.arrowGroup}>
+                <Pressable
+                  onPress={() => handleStepArrow(-1)}
+                  accessibilityLabel="Sebelumnya"
+                  style={pickerStyles.iconStep}>
+                  <Ionicons name="chevron-back" size={18} color={Palette.ink} />
+                </Pressable>
+                <Pressable
+                  onPress={() => handleStepArrow(1)}
+                  accessibilityLabel="Berikutnya"
+                  style={pickerStyles.iconStep}>
+                  <Ionicons name="chevron-forward" size={18} color={Palette.ink} />
+                </Pressable>
+              </View>
+            </View>
+
+            {/* Kontainer isi kalender dengan tinggi tetap untuk semua mode */}
+            <View style={pickerStyles.calendarBody}>
+              {mode === 'months' ? (
+                <View style={pickerStyles.choiceGrid}>
+                  {BARIS_INDEKS_BULAN.map((row, rIdx) => (
+                    <View key={`m-row-${rIdx}`} style={pickerStyles.choiceRow}>
+                      {row.map((idx) => {
+                        const active = idx === currentMonth;
+                        const monthDisabled = Boolean(
+                          minYear !== undefined &&
+                            minMonth !== undefined &&
+                            currentYear === minYear &&
+                            idx < minMonth,
+                        );
+                        return (
+                          <Pressable
+                            key={BULAN_PENDEK[idx]}
+                            disabled={monthDisabled}
+                            onPress={() => handleChooseMonth(idx)}
+                            style={[
+                              pickerStyles.choiceCell,
+                              active && pickerStyles.choiceCellActive,
+                              monthDisabled && pickerStyles.cellDisabled,
+                            ]}>
+                            <Text
+                              style={[
+                                pickerStyles.choiceCellText,
+                                active && pickerStyles.choiceCellTextActive,
+                              ]}>
+                              {BULAN_PENDEK[idx]}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  ))}
+                </View>
+              ) : mode === 'years' ? (
+                <View style={pickerStyles.choiceGrid}>
+                  {yearRows.map((row, rIdx) => (
+                    <View key={`y-row-${rIdx}`} style={pickerStyles.choiceRow}>
+                      {row.map((yr) => {
+                        const active = yr === currentYear;
+                        const yearDisabled = Boolean(minYear !== undefined && yr < minYear);
+                        return (
+                          <Pressable
+                            key={yr}
+                            disabled={yearDisabled}
+                            onPress={() => handleChooseYear(yr)}
+                            style={[
+                              pickerStyles.choiceCell,
+                              active && pickerStyles.choiceCellActive,
+                              yearDisabled && pickerStyles.cellDisabled,
+                            ]}>
+                            <Text
+                              style={[
+                                pickerStyles.choiceCellText,
+                                pickerStyles.tabularText,
+                                active && pickerStyles.choiceCellTextActive,
+                              ]}>
+                              {yr}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  ))}
+                </View>
+              ) : (
+                <View style={pickerStyles.daysWrap}>
+                  <View style={pickerStyles.dayLabels}>
+                    {HARI_SINGKAT.map((h) => (
+                      <View key={h} style={pickerStyles.dayLabelCol}>
+                        <Text style={pickerStyles.dayLabelText}>{h}</Text>
+                      </View>
+                    ))}
+                  </View>
+
+                  <View style={pickerStyles.weeksWrap}>
+                    {calendarWeekRows.map((week, wIdx) => (
+                      <View key={`wk-${wIdx}`} style={pickerStyles.weekRow}>
+                        {week.map((cell) => {
+                          const isSelected = cell.ymd === selectedYmd;
+                          const isToday = cell.ymd === todayYmdStr;
+                          return (
+                            <Pressable
+                              key={cell.ymd}
+                              disabled={cell.disabled}
+                              onPress={() => {
+                                onChange(cell.date);
+                                setVisible(false);
+                              }}
+                              style={[
+                                pickerStyles.dayCol,
+                                cell.disabled && pickerStyles.cellDisabled,
+                              ]}>
+                              <View
+                                style={[
+                                  pickerStyles.dayCircle,
+                                  isSelected && pickerStyles.cellSelected,
+                                  !isSelected && isToday && pickerStyles.cellToday,
+                                ]}>
+                                <Text
+                                  style={[
+                                    pickerStyles.cellText,
+                                    pickerStyles.tabularText,
+                                    !cell.inMonth && pickerStyles.cellTextOutside,
+                                    isSelected && pickerStyles.cellTextSelected,
+                                  ]}>
+                                  {cell.day}
+                                </Text>
+                              </View>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                    ))}
+                  </View>
+                </View>
+              )}
             </View>
 
             <View style={pickerStyles.footerRow}>
@@ -1198,6 +1347,7 @@ function YearExpandDateField({
                   const now = new Date();
                   now.setHours(0, 0, 0, 0);
                   setCursor(now);
+                  setMode('days');
                   onChange(now);
                   setVisible(false);
                 }}
@@ -1205,7 +1355,7 @@ function YearExpandDateField({
                 <Text style={pickerStyles.todayBtnText}>Hari Ini</Text>
               </Pressable>
               <Pressable onPress={() => setVisible(false)} style={pickerStyles.closeBtn}>
-                <Text style={pickerStyles.closeBtnText}>Selesai</Text>
+                <Text style={pickerStyles.closeBtnText}>Tutup</Text>
               </Pressable>
             </View>
           </View>
@@ -1239,7 +1389,7 @@ const pickerStyles = StyleSheet.create({
     backgroundColor: '#F7F6FB',
     borderTopLeftRadius: 32,
     borderTopRightRadius: 32,
-    gap: 12,
+    gap: 14,
     paddingBottom: 32,
     paddingHorizontal: 20,
     paddingTop: 20,
@@ -1250,7 +1400,50 @@ const pickerStyles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   sheetTitle: { color: Palette.text, fontSize: 18, fontWeight: '700' },
-  yearBar: {
+  selectorBar: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    height: 38,
+    justifyContent: 'space-between',
+  },
+  selectorLeft: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 8,
+  },
+  selectorPill: {
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderColor: Palette.border,
+    borderRadius: 999,
+    borderWidth: 1,
+    flexDirection: 'row',
+    height: 36,
+    justifyContent: 'space-between',
+    paddingHorizontal: 13,
+  },
+  monthSelectorPill: {
+    width: 124,
+  },
+  yearSelectorPill: {
+    width: 80,
+  },
+  selectorPillActive: {
+    backgroundColor: Palette.ink,
+    borderColor: Palette.ink,
+  },
+  selectorPillText: {
+    color: Palette.ink,
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  selectorPillTextActive: {
+    color: '#FFFFFF',
+  },
+  tabularText: {
+    fontVariant: ['tabular-nums'],
+  },
+  arrowGroup: {
     alignItems: 'center',
     flexDirection: 'row',
     gap: 6,
@@ -1261,65 +1454,97 @@ const pickerStyles = StyleSheet.create({
     borderColor: Palette.border,
     borderRadius: 999,
     borderWidth: 1,
-    height: 34,
+    height: 36,
     justifyContent: 'center',
-    width: 34,
+    width: 36,
   },
-  yearScroll: { flexDirection: 'row', gap: 6, paddingHorizontal: 2 },
-  yearChip: {
+  calendarBody: {
+    height: TINGGI_ISI_KALENDER_MODAL,
+  },
+  choiceGrid: {
+    flex: 1,
+    gap: 10,
+    justifyContent: 'space-between',
+  },
+  choiceRow: {
+    flex: 1,
+    flexDirection: 'row',
+    gap: 10,
+  },
+  choiceCell: {
+    alignItems: 'center',
     backgroundColor: '#FFFFFF',
     borderColor: Palette.border,
-    borderRadius: 999,
+    borderRadius: 14,
     borderWidth: 1,
-    paddingHorizontal: 14,
-    paddingVertical: 7,
+    flex: 1,
+    justifyContent: 'center',
   },
-  yearChipActive: {
+  choiceCellActive: {
     backgroundColor: Palette.ink,
     borderColor: Palette.ink,
   },
-  yearChipText: { color: Palette.textSecondary, fontSize: 13, fontWeight: '600' },
-  yearChipTextActive: { color: '#FFFFFF', fontWeight: '700' },
-  monthBar: {
+  choiceCellText: {
+    color: Palette.text,
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  choiceCellTextActive: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+  },
+  daysWrap: {
+    flex: 1,
+  },
+  dayLabels: {
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    borderColor: Palette.border,
-    borderRadius: 999,
-    borderWidth: 1,
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingHorizontal: 8,
-    paddingVertical: 6,
+    height: 20,
+    marginBottom: 4,
   },
-  monthNavBtn: {
+  dayLabelCol: {
     alignItems: 'center',
-    borderRadius: 999,
-    height: 34,
-    justifyContent: 'center',
-    width: 34,
+    flex: 1,
   },
-  monthTitle: { color: Palette.text, fontSize: 15, fontWeight: '700' },
-  dayLabels: { flexDirection: 'row', justifyContent: 'space-around' },
   dayLabelText: {
     color: Palette.textMuted,
     fontSize: 12,
     fontWeight: '600',
-    textAlign: 'center',
-    width: '14.28%',
   },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 6 },
-  cell: {
+  weeksWrap: {
+    flex: 1,
+    justifyContent: 'space-between',
+  },
+  weekRow: {
     alignItems: 'center',
-    borderRadius: 999,
-    height: 38,
-    justifyContent: 'center',
-    width: '14.28%',
+    flexDirection: 'row',
+    height: 40,
   },
-  cellSelected: { backgroundColor: Palette.primary },
-  cellToday: { borderColor: Palette.primary, borderWidth: 1.5 },
+  dayCol: {
+    alignItems: 'center',
+    flex: 1,
+    height: 40,
+    justifyContent: 'center',
+  },
+  dayCircle: {
+    alignItems: 'center',
+    borderColor: 'transparent',
+    borderRadius: 18,
+    borderWidth: 1.5,
+    height: 36,
+    justifyContent: 'center',
+    width: 36,
+  },
+  cellSelected: {
+    backgroundColor: Palette.primary,
+    borderColor: Palette.primary,
+  },
+  cellToday: {
+    borderColor: Palette.primary,
+  },
   cellDisabled: { opacity: 0.25 },
   cellText: { color: Palette.text, fontSize: 14, fontWeight: '600' },
-  cellTextOutside: { color: Palette.textMuted },
+  cellTextOutside: { color: Palette.textMuted, opacity: 0.45 },
   cellTextSelected: { color: '#FFFFFF', fontWeight: '700' },
   footerRow: { flexDirection: 'row', gap: 10, marginTop: 4 },
   todayBtn: {
