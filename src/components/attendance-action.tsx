@@ -5,7 +5,7 @@ import {
   runTransaction,
 } from '@react-native-firebase/firestore';
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -18,23 +18,64 @@ import {
 
 import { ErrorBoundary } from '@/components/error-boundary';
 import { useToast } from '@/components/toast';
-import { DigitBoxes, Illustration } from '@/components/ui';
+import { DigitBoxes, formatRupiah, Illustration } from '@/components/ui';
 import { Palette, Spacing } from '@/constants/theme';
 import { useCurrentUser } from '@/context/auth-context';
-import { COLLECTIONS, getCompositeId } from '@/services/firebase';
-import type { AttendanceMethod, Session } from '@/types';
+import { COLLECTIONS, fineDocId, getCompositeId } from '@/services/firebase';
+import type { AttendanceMethod, Fine, Session } from '@/types';
+import {
+  bacaKonfigurasiDendaApp,
+  bacaKonfigurasiLab,
+  buildSessionSnapshot,
+  hitungKeterlambatan,
+  tentukanNominalDenda,
+  type SessionSnapshot,
+} from '@/utils/keterlambatan';
 import { Logger, toUserErrorMessage } from '@/utils/logger';
 
 /** Grace period sebelum scan QR diproses setelah kamera siap (ms). */
 const SCANNER_GRACE_MS = 1500;
+
+export interface AttendanceSubmitResult {
+  attendanceId: string;
+  waktuPresensi: string;
+  terlambat: boolean;
+  menitTerlambat: number;
+  fineId: string | null;
+  nominalDenda: number | null;
+  sessionSnapshot: SessionSnapshot;
+}
 
 interface AttendanceActionProps {
   sessionId: string;
   session: Session;
   jarakMeter: number | null;
   radiusMeter: number | null;
+  labName?: string | null;
   locked: boolean;
-  onSuccess?: () => void;
+  onSuccess?: (result: AttendanceSubmitResult) => void;
+}
+
+function getErrorCode(err: unknown): string {
+  if (typeof err === 'object' && err !== null && 'code' in err) {
+    const code = (err as { code?: unknown }).code;
+    return typeof code === 'string' ? code : '';
+  }
+  return '';
+}
+
+function getErrorMessage(err: unknown): string {
+  if (err instanceof Error) return err.message;
+  if (typeof err === 'object' && err !== null && 'message' in err) {
+    const message = (err as { message?: unknown }).message;
+    return typeof message === 'string' ? message : '';
+  }
+  return '';
+}
+
+function isPermissionDeniedError(err: unknown): boolean {
+  const code = getErrorCode(err);
+  return code === 'firestore/permission-denied' || code === 'permission-denied';
 }
 
 export function AttendanceAction({
@@ -42,6 +83,7 @@ export function AttendanceAction({
   session,
   jarakMeter,
   radiusMeter,
+  labName,
   locked,
   onSuccess,
 }: AttendanceActionProps) {
@@ -52,8 +94,10 @@ export function AttendanceAction({
   const [scannerError, setScannerError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [showManual, setShowManual] = useState(false);
+  const [cameraActive, setCameraActive] = useState(false);
   const [cameraReady, setCameraReady] = useState(false);
   const [permissionDenied, setPermissionDenied] = useState(false);
+  const [requestingCamera, setRequestingCamera] = useState(false);
 
   const [permission, requestPermission] = useCameraPermissions();
 
@@ -64,24 +108,43 @@ export function AttendanceAction({
   const { tampilkanToast } = useToast();
   const scanLockRef = useRef<boolean>(false);
   const scanReadyAtRef = useRef<number>(Number.POSITIVE_INFINITY);
-  const permissionRequestedRef = useRef<boolean>(false);
 
   const currentUserId = currentUser?.id ?? '';
 
-  // Auto-minta izin kamera sekali saat komponen mount.
-  useEffect(() => {
-    if (permissionRequestedRef.current) return;
-    if (!permission) return;
-    permissionRequestedRef.current = true;
-    if (permission.granted) return;
-    if (permission.canAskAgain) {
-      requestPermission().then((result) => {
-        if (!result.granted) setPermissionDenied(true);
-      });
-    } else {
-      Promise.resolve().then(() => setPermissionDenied(true));
+  const openCameraScanner = useCallback(async () => {
+    setShowManual(false);
+    setKode('');
+    setErrorMsg(null);
+    setScannerError(null);
+    setPermissionDenied(false);
+    scanReadyAtRef.current = Number.POSITIVE_INFINITY;
+    scanLockRef.current = false;
+    setCameraReady(false);
+
+    if (permission?.granted) {
+      setCameraActive(true);
+      return;
+    }
+
+    setRequestingCamera(true);
+    try {
+      const result = await requestPermission();
+      setCameraActive(true);
+      if (!result.granted) {
+        setPermissionDenied(true);
+      }
+    } finally {
+      setRequestingCamera(false);
     }
   }, [permission, requestPermission]);
+
+  const closeCameraScanner = useCallback(() => {
+    scanLockRef.current = true;
+    scanReadyAtRef.current = Number.POSITIVE_INFINITY;
+    setCameraActive(false);
+    setCameraReady(false);
+    setScannerError(null);
+  }, []);
 
   const submitPresensi = useCallback(
     async (inputKode: string, metode: AttendanceMethod) => {
@@ -116,47 +179,173 @@ export function AttendanceAction({
 
       try {
         const firestore = getFirestore();
-        const attRef = doc(firestore, COLLECTIONS.attendances, getCompositeId(sessionId, currentUserId));
+        const compositeId = getCompositeId(sessionId, currentUserId);
+        const fId = fineDocId(sessionId, currentUserId);
 
-        await runTransaction(firestore, async (tx) => {
-          const existing = await tx.get(attRef);
-          if (existing.exists()) {
+        const attRef = doc(firestore, COLLECTIONS.attendances, compositeId);
+        const leaveRef = doc(firestore, COLLECTIONS.leaveRequests, compositeId);
+        const fineRef = doc(firestore, COLLECTIONS.fines, fId);
+        const labRef = session.labId ? doc(firestore, COLLECTIONS.labs, session.labId) : null;
+        const configRef = doc(firestore, COLLECTIONS.appConfig, 'runtime');
+
+        const result = await runTransaction(firestore, async (tx): Promise<AttendanceSubmitResult> => {
+          // 1. Semua pembacaan transaksi dijalankan sebelum operasi tulis.
+          const leaveSnap = await tx.get(leaveRef);
+          const leaveData = leaveSnap.exists()
+            ? (leaveSnap.data() as Record<string, unknown> | undefined)
+            : undefined;
+          if (leaveData?.status === 'diterima') {
+            throw new Error('ALREADY_EXCUSED');
+          }
+          const shouldDeletePendingLeave = leaveSnap.exists() && leaveData?.status === 'menunggu';
+
+          const existingAttendance = await tx.get(attRef);
+          if (existingAttendance.exists()) {
             throw new Error('ALREADY_ATTENDED');
           }
 
-          const payload: Record<string, unknown> = {
+          let labRaw: Record<string, unknown> | undefined;
+          if (labRef) {
+            const labSnap = await tx.get(labRef);
+            if (labSnap.exists()) {
+              labRaw = labSnap.data() as Record<string, unknown> | undefined;
+            }
+          }
+
+          let configRaw: Record<string, unknown> | undefined;
+          try {
+            const configSnap = await tx.get(configRef);
+            if (configSnap.exists()) {
+              configRaw = configSnap.data() as Record<string, unknown> | undefined;
+            }
+          } catch (configErr: unknown) {
+            if (!isPermissionDeniedError(configErr)) {
+              throw configErr;
+            }
+          }
+
+          const labConfig = bacaKonfigurasiLab(labRaw);
+          const appConfigDenda = bacaKonfigurasiDendaApp(configRaw);
+
+          const sekarang = new Date();
+          const waktuPresensi = sekarang.toISOString();
+          const keterlambatan = hitungKeterlambatan({
+            waktuPresensi: sekarang,
+            session,
+            gracePeriodMenit: labConfig.gracePeriodMenit,
+            appConfig: appConfigDenda,
+          });
+
+          const nominalDenda = keterlambatan.terlambat
+            ? tentukanNominalDenda(
+                { dendaPerKelambatan: labConfig.dendaPerKelambatan },
+                appConfigDenda,
+              )
+            : null;
+          const sessionSnapshot = buildSessionSnapshot(session, labConfig.namaLab ?? labName);
+
+          let fineAlreadyExists = false;
+          if (keterlambatan.terlambat) {
+            try {
+              const existingFine = await tx.get(fineRef);
+              fineAlreadyExists = existingFine.exists();
+            } catch (fineReadErr: unknown) {
+              // Bila rules draft memblokir baca dokumen fines yang belum ada (resource != null),
+              // lanjutkan pembuatan dokumen baru; aturan allow create tetap memvalidasi di server.
+              if (!isPermissionDeniedError(fineReadErr)) {
+                throw fineReadErr;
+              }
+            }
+          }
+
+          // 2. Operasi tulis atomik: hapus izin menunggu (bila ada), simpan presensi, dan buat denda bila terlambat.
+          if (shouldDeletePendingLeave) {
+            tx.delete(leaveRef);
+          }
+
+          const attendancePayload: Record<string, unknown> = {
             sessionId,
             userId: currentUserId,
-            waktuPresensi: new Date().toISOString(),
+            waktuPresensi,
             kode: trimmed,
             metode,
+            menitTerlambat: keterlambatan.menitTerlambat,
+            fineId: keterlambatan.terlambat ? fId : null,
           };
-          if (jarakMeter !== null) payload.jarakMeter = jarakMeter;
-          if (radiusMeter !== null) payload.radiusSaatPresensi = radiusMeter;
+          if (jarakMeter !== null) attendancePayload.jarakMeter = jarakMeter;
+          if (radiusMeter !== null) attendancePayload.radiusSaatPresensi = radiusMeter;
 
-          tx.set(attRef, payload);
+          tx.set(attRef, attendancePayload);
+
+          if (keterlambatan.terlambat && !fineAlreadyExists && nominalDenda !== null) {
+            const finePayload: Omit<Fine, 'id'> = {
+              sessionId,
+              userId: currentUserId,
+              ...(session.labId ? { labId: session.labId } : {}),
+              praktikum: session.praktikum,
+              kelasLab: session.kelasLab,
+              jumlahMenitTerlambat: keterlambatan.menitTerlambat,
+              nominal: nominalDenda,
+              status: 'pending',
+              createdAt: waktuPresensi,
+              updatedAt: waktuPresensi,
+              midtransOrderId: null,
+              snapToken: null,
+              snapRedirectUrl: null,
+            };
+            tx.set(fineRef, finePayload);
+          }
+
+          return {
+            attendanceId: compositeId,
+            waktuPresensi,
+            terlambat: keterlambatan.terlambat,
+            menitTerlambat: keterlambatan.menitTerlambat,
+            fineId: keterlambatan.terlambat ? fId : null,
+            nominalDenda,
+            sessionSnapshot,
+          };
         });
 
         Logger.info('FIRESTORE', 'AttendanceWrite', 'Presensi tersimpan', {
           sessionId,
           metode,
           jarakMeter,
+          terlambat: result.terlambat,
+          menitTerlambat: result.menitTerlambat,
+          fineId: result.fineId,
         });
 
         setKode('');
         setShowManual(false);
-        tampilkanToast('Kehadiranmu sudah tersimpan dan terlihat oleh asisten.', 'sukses', 'Presensi tercatat');
-        onSuccess?.();
+        setCameraActive(false);
+
+        if (result.terlambat && result.nominalDenda !== null) {
+          tampilkanToast(
+            `Tercatat terlambat ${result.menitTerlambat} menit. Tagihan denda ${formatRupiah(result.nominalDenda)} telah dibuat.`,
+            'info',
+            'Presensi tercatat terlambat',
+          );
+        } else {
+          tampilkanToast(
+            'Kehadiranmu sudah tersimpan dan terlihat oleh asisten.',
+            'sukses',
+            'Presensi tercatat',
+          );
+        }
+        onSuccess?.(result);
       } catch (err: unknown) {
-        const code = (err as { code?: string }).code ?? '';
-        const msg = (err as Error).message ?? '';
+        const code = getErrorCode(err);
+        const msg = getErrorMessage(err);
 
         const pesan =
           msg === 'ALREADY_ATTENDED'
             ? 'Anda sudah presensi di sesi ini'
-            : code === 'firestore/permission-denied'
-              ? 'Kode sesi tidak sesuai atau sesi sudah ditutup'
-              : toUserErrorMessage(err);
+            : msg === 'ALREADY_EXCUSED'
+              ? 'Pengajuan izin Anda sudah diterima untuk sesi ini'
+              : code === 'firestore/permission-denied' || code === 'permission-denied'
+                ? 'Kode sesi tidak sesuai atau sesi sudah ditutup'
+                : toUserErrorMessage(err);
         setError(pesan);
         tampilkanToast(pesan, 'error', 'Presensi gagal');
         Logger.error('FIRESTORE', 'AttendanceWrite', err, { sessionId });
@@ -167,13 +356,29 @@ export function AttendanceAction({
         setSubmitting(false);
       }
     },
-    [currentUser, currentUserId, sessionId, session.pesertaIds, jarakMeter, radiusMeter, locked, onSuccess, tampilkanToast],
+    [
+      currentUser,
+      currentUserId,
+      sessionId,
+      session,
+      jarakMeter,
+      radiusMeter,
+      labName,
+      locked,
+      onSuccess,
+      tampilkanToast,
+    ],
   );
 
   const retryPermission = useCallback(async () => {
     setPermissionDenied(false);
-    const result = await requestPermission();
-    if (!result.granted) setPermissionDenied(true);
+    setRequestingCamera(true);
+    try {
+      const result = await requestPermission();
+      if (!result.granted) setPermissionDenied(true);
+    } finally {
+      setRequestingCamera(false);
+    }
   }, [requestPermission]);
 
   const handleCameraReady = useCallback(() => {
@@ -190,7 +395,7 @@ export function AttendanceAction({
       if (scanLockRef.current || isSubmittingRef.current) return;
       if (Date.now() < scanReadyAtRef.current) return;
       scanLockRef.current = true;
-      submitPresensi(data, 'qr');
+      void submitPresensi(data, 'qr');
     },
     [submitPresensi],
   );
@@ -202,17 +407,9 @@ export function AttendanceAction({
 
   const switchToManual = useCallback(() => {
     scanLockRef.current = true;
-    setShowManual(true);
-  }, []);
-
-  const backToScanner = useCallback(() => {
-    setShowManual(false);
-    setKode('');
-    setErrorMsg(null);
-    // Kamera akan remount saat kembali ke tampilan scanner; reset gate scan.
-    scanReadyAtRef.current = Number.POSITIVE_INFINITY;
-    scanLockRef.current = false;
+    setCameraActive(false);
     setCameraReady(false);
+    setShowManual(true);
   }, []);
 
   if (locked) {
@@ -231,51 +428,94 @@ export function AttendanceAction({
       <View style={styles.container}>
         {!showManual ? (
           <>
-            {permission?.granted ? (
-              <View style={styles.scannerFrame}>
-                <CameraView
-                  style={StyleSheet.absoluteFill}
-                  barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
-                  onCameraReady={handleCameraReady}
-                  onBarcodeScanned={handleBarCodeScanned}
-                />
-                <View style={styles.scannerCornerTL} />
-                <View style={styles.scannerCornerTR} />
-                <View style={styles.scannerCornerBL} />
-                <View style={styles.scannerCornerBR} />
-
-                {!cameraReady && !submitting && (
-                  <View style={styles.scannerLoading}>
-                    <ActivityIndicator size="large" color="#FFFFFF" />
-                    <Text style={styles.scannerLoadingText}>Menyiapkan kamera...</Text>
-                  </View>
-                )}
-
-                {submitting && (
-                  <View style={styles.scannerLoading}>
-                    <ActivityIndicator size="large" color="#FFFFFF" />
-                    <Text style={styles.scannerLoadingText}>Menyimpan presensi...</Text>
-                  </View>
-                )}
-
-                {scannerError && (
-                  <View style={styles.scannerErrorCard}>
-                    <Text style={styles.scannerErrorText}>{scannerError}</Text>
-                    <Pressable onPress={scanAgain} style={styles.scanAgainBtn}>
-                      <Text style={styles.scanAgainText}>Coba Lagi</Text>
-                    </Pressable>
-                  </View>
-                )}
+            {!cameraActive ? (
+              <View style={styles.cameraPromptCard}>
+                <Illustration icon="qr-code-outline" />
+                <Text style={styles.cameraPromptTitle}>Pindai QR Presensi</Text>
+                <Text style={styles.cameraPromptSubtitle}>
+                  Tekan tombol kamera di bawah untuk memindai kode QR yang ditampilkan asisten di laboratorium.
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Buka Kamera Presensi"
+                  disabled={requestingCamera || submitting}
+                  onPress={openCameraScanner}
+                  style={({ pressed }) => [
+                    styles.cameraActionButton,
+                    (requestingCamera || submitting) && styles.buttonDisabled,
+                    pressed && styles.pressed,
+                  ]}>
+                  {requestingCamera ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <Ionicons name="camera-outline" size={20} color="#FFFFFF" />
+                  )}
+                  <Text style={styles.cameraActionButtonText}>
+                    {requestingCamera ? 'Menyiapkan Kamera...' : 'Buka Kamera Presensi'}
+                  </Text>
+                </Pressable>
               </View>
+            ) : permission?.granted ? (
+              <>
+                <View style={styles.scannerFrame}>
+                  <CameraView
+                    style={StyleSheet.absoluteFill}
+                    barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
+                    onCameraReady={handleCameraReady}
+                    onBarcodeScanned={handleBarCodeScanned}
+                  />
+                  <View style={styles.scannerCornerTL} />
+                  <View style={styles.scannerCornerTR} />
+                  <View style={styles.scannerCornerBL} />
+                  <View style={styles.scannerCornerBR} />
+
+                  {!cameraReady && !submitting && (
+                    <View style={styles.scannerLoading}>
+                      <ActivityIndicator size="large" color="#FFFFFF" />
+                      <Text style={styles.scannerLoadingText}>Menyiapkan kamera...</Text>
+                    </View>
+                  )}
+
+                  {submitting && (
+                    <View style={styles.scannerLoading}>
+                      <ActivityIndicator size="large" color="#FFFFFF" />
+                      <Text style={styles.scannerLoadingText}>Menyimpan presensi...</Text>
+                    </View>
+                  )}
+
+                  {scannerError && (
+                    <View style={styles.scannerErrorCard}>
+                      <Text style={styles.scannerErrorText}>{scannerError}</Text>
+                      <Pressable onPress={scanAgain} style={styles.scanAgainBtn}>
+                        <Text style={styles.scanAgainText}>Coba Lagi</Text>
+                      </Pressable>
+                    </View>
+                  )}
+                </View>
+
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Tutup Kamera Presensi"
+                  onPress={closeCameraScanner}
+                  disabled={submitting}
+                  style={({ pressed }) => [
+                    styles.closeCameraButton,
+                    submitting && styles.buttonDisabled,
+                    pressed && styles.pressed,
+                  ]}>
+                  <Ionicons name="close-circle-outline" size={18} color={Palette.text} />
+                  <Text style={styles.closeCameraButtonText}>Tutup Kamera</Text>
+                </Pressable>
+              </>
             ) : permissionDenied ? (
               <View style={styles.scannerPermFrame}>
                 <Illustration icon="camera-outline" />
                 <Text style={styles.scannerPermTitle}>Izin Kamera Diperlukan</Text>
                 <Text style={styles.scannerPermSubtitle}>
-                  Berikan izin kamera untuk scan QR, atau gunakan kode manual.
+                  Berikan izin kamera untuk memindai QR presensi, atau gunakan kode manual.
                 </Text>
                 <TouchableOpacity style={styles.permButton} onPress={retryPermission}>
-                  <Text style={styles.permButtonText}>Coba Lagi</Text>
+                  <Text style={styles.permButtonText}>Izinkan Kamera</Text>
                 </TouchableOpacity>
               </View>
             ) : (
@@ -316,7 +556,7 @@ export function AttendanceAction({
             {errorMsg && <Text style={styles.errorText}>{errorMsg}</Text>}
 
             <TouchableOpacity
-              style={[styles.submitButton, submitting && { opacity: 0.6 }]}
+              style={[styles.submitButton, submitting && styles.buttonDisabled]}
               onPress={() => submitPresensi(kode, 'kode')}
               disabled={submitting}>
               {submitting ? (
@@ -326,8 +566,18 @@ export function AttendanceAction({
               )}
             </TouchableOpacity>
 
-            <Pressable onPress={backToScanner} style={styles.fallbackButton}>
-              <Text style={styles.fallbackButtonText}>Kembali ke Pindai QR</Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Buka Kamera Presensi"
+              onPress={openCameraScanner}
+              disabled={submitting || requestingCamera}
+              style={({ pressed }) => [
+                styles.cameraActionButton,
+                (submitting || requestingCamera) && styles.buttonDisabled,
+                pressed && styles.pressed,
+              ]}>
+              <Ionicons name="camera-outline" size={20} color="#FFFFFF" />
+              <Text style={styles.cameraActionButtonText}>Buka Kamera Presensi</Text>
             </Pressable>
           </View>
         )}
@@ -338,6 +588,8 @@ export function AttendanceAction({
 
 const styles = StyleSheet.create({
   container: { gap: Spacing.three },
+  pressed: { opacity: 0.78 },
+  buttonDisabled: { opacity: 0.5 },
   banner: {
     backgroundColor: '#F7F6FB',
     borderWidth: 1,
@@ -349,6 +601,62 @@ const styles = StyleSheet.create({
   },
   lockedBorder: { borderColor: 'rgba(23, 21, 28, 0.3)' },
   bannerText: { fontSize: 14, textAlign: 'center' },
+  cameraPromptCard: {
+    borderRadius: 24,
+    backgroundColor: '#F7F6FB',
+    borderWidth: 1,
+    borderColor: Palette.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+    padding: Spacing.four,
+  },
+  cameraPromptTitle: {
+    color: Palette.text,
+    fontSize: 16,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  cameraPromptSubtitle: {
+    color: Palette.textSecondary,
+    fontSize: 13,
+    lineHeight: 19,
+    textAlign: 'center',
+  },
+  cameraActionButton: {
+    alignItems: 'center',
+    backgroundColor: Palette.primary,
+    borderRadius: 999,
+    boxShadow: '0 10px 22px rgba(226, 27, 208, 0.24)',
+    flexDirection: 'row',
+    gap: 8,
+    justifyContent: 'center',
+    minHeight: 50,
+    paddingHorizontal: 24,
+    paddingVertical: 13,
+    width: '100%',
+  },
+  cameraActionButtonText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  closeCameraButton: {
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.85)',
+    borderColor: Palette.border,
+    borderRadius: 999,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: 6,
+    justifyContent: 'center',
+    paddingVertical: 11,
+  },
+  closeCameraButtonText: {
+    color: Palette.text,
+    fontSize: 14,
+    fontWeight: '600',
+  },
   scannerFrame: {
     height: 260,
     borderRadius: 24,
