@@ -184,12 +184,12 @@ export default function DistribusiPraktikanScreen() {
   const kelasAktifCount = jumlahPerKelas.map.size;
 
   return (
-    <Screen
-      withTabBar={false}
-      header={<TopBar title="Distribusi Praktikan" back fallback="/dashboard" />}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={{ flex: 1 }}>
+    <KeyboardAvoidingView
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      style={{ flex: 1 }}>
+      <Screen
+        withTabBar={false}
+        header={<TopBar title="Distribusi Praktikan" back fallback="/dashboard" />}>
         <View style={styles.container}>
           {/* Pintasan ke Bulk Import Praktikan & Asprak */}
           <View style={styles.shortcutRow}>
@@ -350,7 +350,6 @@ export default function DistribusiPraktikanScreen() {
             </View>
           )}
         </View>
-      </KeyboardAvoidingView>
 
       {/* Modal Bottom-Sheet Pindah Kelas Top-Down */}
       <Modal
@@ -449,7 +448,8 @@ export default function DistribusiPraktikanScreen() {
           </View>
         </KeyboardAvoidingView>
       </Modal>
-    </Screen>
+      </Screen>
+    </KeyboardAvoidingView>
   );
 }
 

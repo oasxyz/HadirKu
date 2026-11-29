@@ -230,12 +230,12 @@ export default function BulkImportScreen() {
   }
 
   return (
-    <Screen
-      withTabBar={false}
-      header={<TopBar title="Bulk Import CSV" back fallback="/dashboard" />}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={{ flex: 1 }}>
+    <KeyboardAvoidingView
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      style={{ flex: 1 }}>
+      <Screen
+        withTabBar={false}
+        header={<TopBar title="Bulk Import CSV" back fallback="/dashboard" />}>
         <View style={styles.container}>
           {/* Pengalih 3 Jenis Bulk Import */}
           <View style={styles.segmented} accessibilityRole="tablist">
@@ -353,8 +353,8 @@ export default function BulkImportScreen() {
             </>
           )}
         </View>
-      </KeyboardAvoidingView>
-    </Screen>
+      </Screen>
+    </KeyboardAvoidingView>
   );
 }
 

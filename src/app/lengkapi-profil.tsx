@@ -65,7 +65,7 @@ export default function LengkapiProfilScreen() {
       });
       // Sukses menyimpan profil -> langsung arahkan ke beranda
       router.replace('/jadwal' as Href);
-    } catch (err: any) {
+    } catch (err: unknown) {
       setError(getAuthErrorMessage(err));
     } finally {
       setLoading(false);
@@ -85,23 +85,25 @@ export default function LengkapiProfilScreen() {
   }
 
   return (
-    <Screen withTabBar={false}>
-      <TopBar
-        title="Lengkapi Profil"
-        right={
-          <Pressable
-            onPress={handleCancel}
-            disabled={loading}
-            hitSlop={8}
-            accessibilityLabel="Batalkan pendaftaran">
-            <Ionicons name="close" size={24} color={Palette.text} />
-          </Pressable>
-        }
-      />
-
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={{ flex: 1 }}>
+    <KeyboardAvoidingView
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      style={{ flex: 1 }}>
+      <Screen
+        withTabBar={false}
+        header={
+          <TopBar
+            title="Lengkapi Profil"
+            right={
+              <Pressable
+                onPress={handleCancel}
+                disabled={loading}
+                hitSlop={8}
+                accessibilityLabel="Batalkan pendaftaran">
+                <Ionicons name="close" size={24} color={Palette.text} />
+              </Pressable>
+            }
+          />
+        }>
         {/* Banner berilustrasi, gaya sama dengan halaman Login. */}
         <View style={styles.hero}>
           <IlustrasiPapanKlip lebar={130} />
@@ -142,7 +144,7 @@ export default function LengkapiProfilScreen() {
               style={styles.disabledInput}
             />
 
-            {/* Pilihan Peran */}
+            {/* Pilihan Peran (SRS 4.2: role kanonis 'asprak'; aslab tidak bisa self-register) */}
             <View style={styles.roleSection}>
               <Text style={styles.roleLabel}>Peran Akun</Text>
               <View style={styles.chips}>
@@ -152,9 +154,9 @@ export default function LengkapiProfilScreen() {
                   onPress={() => setRole('praktikan')}
                 />
                 <Chip
-                  label="Asisten"
-                  selected={role === 'asisten'}
-                  onPress={() => setRole('asisten')}
+                  label="Asisten Praktikum"
+                  selected={role === 'asprak' || role === 'asisten'}
+                  onPress={() => setRole('asprak')}
                 />
               </View>
               <Text style={styles.roleHint}>Peran tidak bisa diubah setelah mendaftar.</Text>
@@ -193,8 +195,8 @@ export default function LengkapiProfilScreen() {
             <Text style={styles.cancelBtnText}>Salah akun? Masuk dengan akun lain</Text>
           </Pressable>
         </GlassCard>
-      </KeyboardAvoidingView>
-    </Screen>
+      </Screen>
+    </KeyboardAvoidingView>
   );
 }
 

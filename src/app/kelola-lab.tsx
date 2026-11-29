@@ -392,12 +392,12 @@ export default function KelolaLabScreen() {
   const dendaNumericPreview = parseInt(dendaInput.replace(/\D/g, ''), 10) || 0;
 
   return (
-    <Screen
-      withTabBar={false}
-      header={<TopBar title="Kelola Laboratorium" back fallback="/dashboard" />}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={{ flex: 1 }}>
+    <KeyboardAvoidingView
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      style={{ flex: 1 }}>
+      <Screen
+        withTabBar={false}
+        header={<TopBar title="Kelola Laboratorium" back fallback="/dashboard" />}>
         {loading ? (
           <GlassCard style={styles.loadingCard}>
             <ActivityIndicator size="small" color={Palette.primary} />
@@ -770,7 +770,6 @@ export default function KelolaLabScreen() {
             ) : null}
           </View>
         )}
-      </KeyboardAvoidingView>
 
       {/* Modal Bottom-Sheet: + Tambah Lab Baru */}
       <Modal
@@ -991,7 +990,8 @@ export default function KelolaLabScreen() {
           </View>
         </View>
       </Modal>
-    </Screen>
+      </Screen>
+    </KeyboardAvoidingView>
   );
 }
 

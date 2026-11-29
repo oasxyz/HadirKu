@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { GlassCard } from '@/components/ui';
 import { Palette } from '@/constants/theme';
@@ -49,7 +49,7 @@ export function ExpandableCalendar({
 
   const markedSet = useMemo(
     () => (markedDates instanceof Set ? markedDates : new Set(markedDates)),
-    [markedDates]
+    [markedDates],
   );
 
   // Daftar tanggal untuk mode kompak (7 hari dalam minggu cursorDate)
@@ -66,11 +66,17 @@ export function ExpandableCalendar({
     });
   }, [cursorDate]);
 
-  // Daftar tanggal untuk mode terbuka (35/42 hari grid bulanan penuh)
+  // Daftar tanggal untuk mode terbuka (35 atau 42 hari agar akhir bulan 30/31 tidak pernah terpotong)
   const monthGridDays = useMemo(() => {
     const firstOfMonth = new Date(cursorDate.getFullYear(), cursorDate.getMonth(), 1);
+    const lastOfMonth = new Date(cursorDate.getFullYear(), cursorDate.getMonth() + 1, 0);
     const startMonday = getMonday(firstOfMonth);
-    return Array.from({ length: 35 }, (_, idx) => {
+    const diffDays = Math.round(
+      (lastOfMonth.getTime() - startMonday.getTime()) / (24 * 60 * 60 * 1000),
+    );
+    const totalCells = diffDays >= 35 ? 42 : 35;
+
+    return Array.from({ length: totalCells }, (_, idx) => {
       const d = new Date(startMonday);
       d.setDate(startMonday.getDate() + idx);
       return {
@@ -81,6 +87,12 @@ export function ExpandableCalendar({
     });
   }, [cursorDate]);
 
+  const currentYear = cursorDate.getFullYear();
+  const yearOptions = useMemo(
+    () => Array.from({ length: 7 }, (_, i) => currentYear - 2 + i),
+    [currentYear],
+  );
+
   function handleNavigate(direction: -1 | 1) {
     const next = new Date(cursorDate);
     if (isExpanded) {
@@ -88,6 +100,12 @@ export function ExpandableCalendar({
     } else {
       next.setDate(next.getDate() + direction * 7);
     }
+    setCursorDate(next);
+  }
+
+  function handleSelectYear(year: number) {
+    const next = new Date(cursorDate);
+    next.setFullYear(year, cursorDate.getMonth(), 1);
     setCursorDate(next);
   }
 
@@ -128,14 +146,56 @@ export function ExpandableCalendar({
               <Text style={styles.todayChipText}>Hari Ini</Text>
             </Pressable>
           )}
-          <Pressable onPress={() => handleNavigate(-1)} style={styles.navButton}>
+          <Pressable
+            onPress={() => handleNavigate(-1)}
+            accessibilityLabel="Sebelumnya"
+            style={styles.navButton}>
             <Ionicons name="chevron-back" size={18} color={Palette.ink} />
           </Pressable>
-          <Pressable onPress={() => handleNavigate(1)} style={styles.navButton}>
+          <Pressable
+            onPress={() => handleNavigate(1)}
+            accessibilityLabel="Berikutnya"
+            style={styles.navButton}>
             <Ionicons name="chevron-forward" size={18} color={Palette.ink} />
           </Pressable>
         </View>
       </View>
+
+      {/* SRS4-02: Navigasi tahun bebas mundur-maju saat kalender diperluas */}
+      {isExpanded ? (
+        <View style={styles.yearRow}>
+          <Pressable
+            onPress={() => handleSelectYear(currentYear - 1)}
+            accessibilityLabel="Tahun sebelumnya"
+            style={styles.yearStepBtn}>
+            <Ionicons name="play-back" size={13} color={Palette.ink} />
+          </Pressable>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.yearChips}>
+            {yearOptions.map((yr) => {
+              const active = yr === currentYear;
+              return (
+                <Pressable
+                  key={yr}
+                  onPress={() => handleSelectYear(yr)}
+                  style={[styles.yearChip, active && styles.yearChipActive]}>
+                  <Text style={[styles.yearChipText, active && styles.yearChipTextActive]}>
+                    {yr}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+          <Pressable
+            onPress={() => handleSelectYear(currentYear + 1)}
+            accessibilityLabel="Tahun berikutnya"
+            style={styles.yearStepBtn}>
+            <Ionicons name="play-forward" size={13} color={Palette.ink} />
+          </Pressable>
+        </View>
+      ) : null}
 
       <View style={styles.dayLabelsRow}>
         {DAY_LABELS.map((label) => (
@@ -213,7 +273,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 6,
   },
-  // Tombol putih bergaris berteks hitam, seragam dengan pil bulan di sebelah kiri.
   todayChip: {
     backgroundColor: '#FFFFFF',
     borderColor: Palette.border,
@@ -234,6 +293,47 @@ const styles = StyleSheet.create({
     height: 34,
     justifyContent: 'center',
     width: 34,
+  },
+  yearRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 6,
+  },
+  yearStepBtn: {
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.85)',
+    borderColor: Palette.border,
+    borderRadius: 999,
+    borderWidth: 1,
+    height: 30,
+    justifyContent: 'center',
+    width: 30,
+  },
+  yearChips: {
+    flexDirection: 'row',
+    gap: 6,
+    paddingHorizontal: 2,
+  },
+  yearChip: {
+    backgroundColor: '#FFFFFF',
+    borderColor: Palette.border,
+    borderRadius: 999,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+  },
+  yearChipActive: {
+    backgroundColor: Palette.ink,
+    borderColor: Palette.ink,
+  },
+  yearChipText: {
+    color: Palette.textSecondary,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  yearChipTextActive: {
+    color: '#FFFFFF',
+    fontWeight: '700',
   },
   dayLabelsRow: {
     flexDirection: 'row',

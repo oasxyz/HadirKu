@@ -65,7 +65,7 @@ export default function RegisterScreen() {
       });
       // Pendaftaran sukses & otomatis login -> langsung arahkan ke beranda
       router.replace('/jadwal' as Href);
-    } catch (err: any) {
+    } catch (err: unknown) {
       setError(getAuthErrorMessage(err));
     } finally {
       setLoading(false);
@@ -73,12 +73,10 @@ export default function RegisterScreen() {
   }
 
   return (
-    <Screen withTabBar={false}>
-      <TopBar title="Daftar Akun" back fallback="/login" />
-
-      <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    <KeyboardAvoidingView
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       style={{ flex: 1 }}>
+      <Screen withTabBar={false} header={<TopBar title="Daftar Akun" back fallback="/login" />}>
         {/* Banner berilustrasi, gaya sama dengan halaman Login. */}
         <View style={styles.hero}>
           <IlustrasiSapaan lebar={300} />
@@ -136,7 +134,7 @@ export default function RegisterScreen() {
               isPassword
             />
 
-            {/* Pilihan Peran */}
+            {/* Pilihan Peran (SRS 4.2: role asisten kini bernama kanonis 'asprak'; aslab tidak bisa self-register) */}
             <View style={styles.roleSection}>
               <Text style={styles.roleLabel}>Peran Akun</Text>
               <View style={styles.chips}>
@@ -146,9 +144,9 @@ export default function RegisterScreen() {
                   onPress={() => setRole('praktikan')}
                 />
                 <Chip
-                  label="Asisten"
-                  selected={role === 'asisten'}
-                  onPress={() => setRole('asisten')}
+                  label="Asisten Praktikum"
+                  selected={role === 'asprak' || role === 'asisten'}
+                  onPress={() => setRole('asprak')}
                 />
               </View>
               <Text style={styles.roleHint}>Peran tidak bisa diubah setelah mendaftar.</Text>
@@ -185,8 +183,8 @@ export default function RegisterScreen() {
             </Pressable>
           </View>
         </GlassCard>
-      </KeyboardAvoidingView>
-    </Screen>
+      </Screen>
+    </KeyboardAvoidingView>
   );
 }
 

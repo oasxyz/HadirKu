@@ -38,7 +38,7 @@ export default function LoginScreen() {
       // Profil sudah dibaca sebelum navigasi: akun tanpa dokumen users diarahkan
       // melengkapi profil, bukan masuk beranda dengan currentUser kosong.
       router.replace((hasProfile ? '/jadwal' : '/lengkapi-profil') as Href);
-    } catch (err: any) {
+    } catch (err: unknown) {
       setError(getAuthErrorMessage(err));
     } finally {
       setLoading(false);
@@ -46,34 +46,39 @@ export default function LoginScreen() {
   }
 
   async function handleGoogleLogin() {
-  try {
-    setError(null);
-    setLoading(true);
-    const { isNewUser } = await signInWithGoogle();
+    try {
+      setError(null);
+      setLoading(true);
+      const { isNewUser } = await signInWithGoogle();
 
-    if (isNewUser) {
-      // User Google baru -> wajib isi NIM & Peran terlebih dahulu
-      router.replace('/lengkapi-profil' as Href);
-    } else {
-      // User lama yang profilnya sudah ada di Firestore -> langsung ke jadwal
-      router.replace('/jadwal' as Href);
+      if (isNewUser) {
+        // User Google baru -> wajib isi NIM & Peran terlebih dahulu
+        router.replace('/lengkapi-profil' as Href);
+      } else {
+        // User lama yang profilnya sudah ada di Firestore -> langsung ke jadwal
+        router.replace('/jadwal' as Href);
+      }
+    } catch (err: unknown) {
+      // Abaikan jika user menutup/membatalkan popup Google Sign In
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code)
+          : '';
+      const message = err instanceof Error ? err.message : '';
+      if (code === 'SIGN_IN_CANCELLED' || message.includes('cancelled')) {
+        return;
+      }
+      setError(getAuthErrorMessage(err));
+    } finally {
+      setLoading(false);
     }
-  } catch (err: any) {
-    // Abaikan jika user menutup/membatalkan popup Google Sign In
-    if (err?.code === 'SIGN_IN_CANCELLED' || err?.message?.includes('cancelled')) {
-      return;
-    }
-    setError(getAuthErrorMessage(err));
-  } finally {
-    setLoading(false);
   }
-}
 
   return (
-    <Screen withTabBar={false}>
-      <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    <KeyboardAvoidingView
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       style={{ flex: 1 }}>
+      <Screen withTabBar={false}>
         {/* Banner lilac berilustrasi, gaya sama dengan kartu sesi di Beranda. */}
         <View style={styles.hero}>
           <IlustrasiLaptop lebar={210} />
@@ -145,8 +150,8 @@ export default function LoginScreen() {
             </Pressable>
           </View>
         </GlassCard>
-      </KeyboardAvoidingView>
-    </Screen>
+      </Screen>
+    </KeyboardAvoidingView>
   );
 }
 
