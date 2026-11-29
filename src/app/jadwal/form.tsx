@@ -165,7 +165,7 @@ function JadwalFormContent({
   });
 
   // Matkul & Kelas: asprak hanya bisa memilih matkul dan kelas yang dia ampu; aslab semua kelas.
-  // Bila aslab belum membuat kelas sama sekali, form tetap memakai daftar lengkap (perilaku lama).
+  // Asprak selalu dibatasi; hanya aslab yang memakai daftar lengkap bila belum ada kelas sama sekali.
   const { kelas: daftarKelas, siap: kelasSiap } = useKelasPraktikum();
   // React Compiler sudah memoisasi nilai turunan ini, jadi tanpa useMemo manual.
   const opsiKelas = opsiFormSesi(daftarKelas, currentUser?.id ?? '', isAslabLike(currentUser?.role));
@@ -180,7 +180,8 @@ function JadwalFormContent({
     return daftar.map((nama) => ({ label: nama, value: nama }));
   })();
 
-  const kelasBoleh = praktikum ? opsiKelas.kelasPer(praktikum) : null;
+  // Saat dibatasi, kelas baru muncul setelah praktikum dipilih (dan hanya kelas yang diampu).
+  const kelasBoleh = opsiKelas.praktikum === null ? null : praktikum ? (opsiKelas.kelasPer(praktikum) ?? []) : [];
   const opsiKelasForm =
     kelasBoleh === null
       ? OPSI_KELAS

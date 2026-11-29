@@ -71,10 +71,13 @@ describe('sinkron antar asprak pengampu', () => {
 });
 
 describe('opsiFormSesi', () => {
-  it('belum ada kelas sama sekali → tidak dibatasi', () => {
-    const opsi = opsiFormSesi([], 'siti', false);
-    expect(opsi.praktikum).toBeNull();
-    expect(opsi.kelasPer('Basis Data')).toBeNull();
+  it('belum ada kelas sama sekali → aslab tidak dibatasi, asprak tetap kosong', () => {
+    const aslab = opsiFormSesi([], 'aslab', true);
+    expect(aslab.praktikum).toBeNull();
+    expect(aslab.kelasPer('Basis Data')).toBeNull();
+    const asprak = opsiFormSesi([], 'siti', false);
+    expect(asprak.praktikum).toEqual([]);
+    expect(asprak.kelasPer('Basis Data')).toEqual([]);
   });
 
   it('asprak hanya matkul dan kelas yang dia ampu', () => {

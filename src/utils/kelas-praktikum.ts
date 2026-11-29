@@ -67,7 +67,9 @@ export type OpsiForm = {
  * - Asprak: hanya kelas yang dia ampu.
  */
 export function opsiFormSesi(daftar: Kelas[], uid: string, aslab: boolean): OpsiForm {
-  if (daftar.length === 0) {
+  // Aslab tanpa kelas sama sekali: form memakai daftar lengkap. Asprak selalu dibatasi kelas yang
+  // dia ampu, jadi tanpa kelas diampu daftarnya kosong dan sesi tidak bisa dibuat.
+  if (aslab && daftar.length === 0) {
     return { praktikum: null, kelasPer: () => null, kelasDari: () => undefined };
   }
   const sumber = aslab ? daftar : kelasDiampu(daftar, uid);

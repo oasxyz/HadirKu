@@ -176,10 +176,10 @@ service cloud.firestore {
       allow create: if isAsisten()
         && request.resource.data.asistenId == request.auth.uid
         && request.resource.data.asistenNama is string
-        // Matkul & Kelas: sesi bertautan kelas hanya dibuat pengampu kelas itu atau aslab.
-        && (!('kelasId' in request.resource.data)
-            || isAslab()
-            || pengampuKelas(request.resource.data.kelasId));
+        // Matkul & Kelas: aslab bebas; asprak wajib menautkan kelas yang dia ampu.
+        && (isAslab()
+            || ('kelasId' in request.resource.data
+                && pengampuKelas(request.resource.data.kelasId)));
 
       allow update: if (
         // (a) Pembuat sesi atau asprak pengampu kelasnya (Matkul & Kelas) mengelola jadwal &
