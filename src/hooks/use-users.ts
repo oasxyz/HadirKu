@@ -10,14 +10,18 @@ import {
 import { useEffect, useState } from 'react';
 
 import { useCurrentUser } from '@/context/auth-context';
+import { DAFTAR_KELAS } from '@/constants/kelas';
 import { COLLECTIONS, db } from '@/services/firebase';
+import { kirimNotifikasi } from '@/services/notifications';
 import type { User } from '@/types';
 import { isAsprakLike, isStafLab } from '@/types';
 import {
+  hitungPerubahanSesiPindahKelas,
   toAuditRows,
   type BulkDraftRow,
   type ParsedAsprakPayload,
   type ParsedPraktikanPayload,
+  type SesiRingkasDistribusi,
 } from '@/utils/csv';
 import { Logger } from '@/utils/logger';
 
@@ -297,5 +301,98 @@ export async function bulkSaveUsers<K extends 'praktikan' | 'asprak'>(
     savedCount: selectedRows.length,
     syncedSessionCount,
     importId,
+  };
+}
+
+/**
+ * Memindahkan kelas praktikan secara top-down oleh Aslab tanpa perlu pengajuan (SRS4-01 Bab 5.1):
+ * 1. Update `users/{userId}.kelas` (dan `kelasKuliah`) ke `kelasBaru`.
+ * 2. Hapus `userId` dari `pesertaIds` sesi masa depan (`belum_dibuka`) kelas lama.
+ * 3. Tambahkan `userId` ke `pesertaIds` sesi masa depan (`belum_dibuka`) kelas baru.
+ * 4. Kirim notifikasi `kelas_dipindah_aslab` ke praktikan terkait.
+ */
+export async function pindahkanKelasPraktikan(params: {
+  userId: string;
+  kelasLama?: string | null;
+  kelasBaru: string;
+}): Promise<{ dilepasDariSesi: number; ditambahKeSesi: number }> {
+  const tujuan = params.kelasBaru.trim().toUpperCase();
+  const asal = (params.kelasLama ?? '').trim().toUpperCase();
+  const validSet = new Set<string>(DAFTAR_KELAS);
+
+  if (!validSet.has(tujuan)) {
+    throw new Error('Kelas tujuan harus salah satu dari A1 sampai F2.');
+  }
+  if (asal === tujuan) {
+    throw new Error('Praktikan sudah berada di kelas tersebut.');
+  }
+
+  const hariIni = todayYmd();
+  const sessionsSnap = await getDocs(
+    query(collection(db, COLLECTIONS.sessions), where('status', '==', 'belum_dibuka')),
+  );
+
+  const kandidatSesi: SesiRingkasDistribusi[] = [];
+  sessionsSnap.forEach((docSnap) => {
+    const d = (docSnap.data() ?? {}) as Record<string, unknown>;
+    kandidatSesi.push({
+      id: docSnap.id,
+      kelasLab: typeof d.kelasLab === 'string' ? d.kelasLab : '',
+      tanggal: typeof d.tanggal === 'string' ? d.tanggal : '',
+      status: 'belum_dibuka',
+      pesertaIds: Array.isArray(d.pesertaIds)
+        ? d.pesertaIds.filter((x): x is string => typeof x === 'string')
+        : [],
+      diarsipkan: d.diarsipkan === true,
+    });
+  });
+
+  const perubahan = hitungPerubahanSesiPindahKelas({
+    sessions: kandidatSesi,
+    userId: params.userId,
+    kelasLama: asal || null,
+    kelasBaru: tujuan,
+    hariIniYmd: hariIni,
+  });
+
+  const sekarangIso = new Date().toISOString();
+  type BatchWriteItem = { ref: ReturnType<typeof doc>; data: Record<string, unknown> };
+  const writes: BatchWriteItem[] = [
+    {
+      ref: doc(db, COLLECTIONS.users, params.userId),
+      data: {
+        kelas: tujuan,
+        kelasKuliah: tujuan.slice(0, 1),
+      },
+    },
+    ...perubahan.map((item) => ({
+      ref: doc(db, COLLECTIONS.sessions, item.sessionId),
+      data: {
+        pesertaIds: item.pesertaIdsBaru,
+        updatedAt: sekarangIso,
+      },
+    })),
+  ];
+
+  const CHUNK = 400;
+  for (let start = 0; start < writes.length; start += CHUNK) {
+    const batch = writeBatch(db);
+    writes.slice(start, start + CHUNK).forEach((w) => {
+      batch.set(w.ref, w.data, { merge: true });
+    });
+    await batch.commit();
+  }
+
+  const ketAsal = asal ? ` dari kelas ${asal}` : '';
+  void kirimNotifikasi({
+    type: 'kelas_dipindah_aslab',
+    targetUserIds: [params.userId],
+    title: 'Kelas praktikum dipindahkan',
+    body: `Asisten Lab memindahkan kelas praktikummu${ketAsal} ke kelas ${tujuan}. Jadwal sesi mendatang otomatis menyesuaikan.`,
+  }).catch((err: unknown) => Logger.error('FCM', 'NOTIF_PINDAH_KELAS_ASLAB', err));
+
+  return {
+    dilepasDariSesi: perubahan.filter((p) => p.aksi === 'hapus').length,
+    ditambahKeSesi: perubahan.filter((p) => p.aksi === 'tambah').length,
   };
 }

@@ -518,6 +518,66 @@ export function toAuditRows<K extends BulkImportKind>(rows: BulkDraftRow<K>[]): 
   }));
 }
 
+export interface SesiRingkasDistribusi {
+  id: string;
+  kelasLab: string;
+  tanggal: string;
+  status: 'belum_dibuka' | 'dibuka' | 'ditutup';
+  pesertaIds: string[];
+  diarsipkan?: boolean;
+}
+
+export interface PerubahanPesertaSesi {
+  sessionId: string;
+  aksi: 'tambah' | 'hapus';
+  pesertaIdsBaru: string[];
+}
+
+/**
+ * Fungsi murni SRS4-01 Bab 5.1:
+ * Menghitung daftar sesi masa depan (`status === 'belum_dibuka'`, `tanggal >= hariIni`, tidak diarsipkan)
+ * yang perlu dihapus/ditambahkan `userId` ketika Aslab memindahkan praktikan dari `kelasLama` ke `kelasBaru`.
+ * Sesi yang sedang berlangsung (`dibuka`), sudah `ditutup`, atau lewat tanggal TIDAK disentuh.
+ */
+export function hitungPerubahanSesiPindahKelas(params: {
+  sessions: SesiRingkasDistribusi[];
+  userId: string;
+  kelasLama?: string | null;
+  kelasBaru: string;
+  hariIniYmd: string;
+}): PerubahanPesertaSesi[] {
+  const asal = (params.kelasLama ?? '').trim().toUpperCase();
+  const tujuan = params.kelasBaru.trim().toUpperCase();
+  if (!tujuan || asal === tujuan) return [];
+
+  const hasil: PerubahanPesertaSesi[] = [];
+
+  for (const sesi of params.sessions) {
+    if (sesi.diarsipkan === true) continue;
+    if (sesi.status !== 'belum_dibuka') continue;
+    if (!sesi.tanggal || sesi.tanggal < params.hariIniYmd) continue;
+
+    const kelasSesi = sesi.kelasLab.trim().toUpperCase();
+    const ada = sesi.pesertaIds.includes(params.userId);
+
+    if (asal && kelasSesi === asal && ada) {
+      hasil.push({
+        sessionId: sesi.id,
+        aksi: 'hapus',
+        pesertaIdsBaru: sesi.pesertaIds.filter((id) => id !== params.userId),
+      });
+    } else if (kelasSesi === tujuan && !ada) {
+      hasil.push({
+        sessionId: sesi.id,
+        aksi: 'tambah',
+        pesertaIdsBaru: [...sesi.pesertaIds, params.userId],
+      });
+    }
+  }
+
+  return hasil;
+}
+
 /** Membuka file picker perangkat (Expo FileSystem SDK 57) untuk memilih & membaca berkas CSV. */
 export async function pilihDanBacaCsv(): Promise<{ fileName: string; content: string } | null> {
   const { File } = await import('expo-file-system');
