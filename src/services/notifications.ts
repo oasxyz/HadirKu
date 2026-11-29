@@ -486,6 +486,30 @@ export function pesanIzinDiputuskan(
   };
 }
 
+function rupiah(n: number): string {
+  return 'Rp' + Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+}
+
+/**
+ * SRS4-04: denda keterlambatan baru dibuat saat presensi → praktikan itu sendiri.
+ * Dikirim dari HP praktikan (rules: praktikan boleh membuat notifikasi untuk dirinya sendiri);
+ * diketuk membuka /tagihan/[fineId].
+ */
+export function pesanTagihanBaru(
+  fine: { id: string; userId: string; sessionId: string; nominal: number; menitTerlambat: number },
+  session?: Pick<Session, 'praktikum' | 'kelasLab'>,
+): PesanNotifikasi {
+  const sesi = session ? ` di ${namaSesi(session)}` : '';
+  return {
+    type: 'tagihan_baru',
+    targetUserIds: [fine.userId],
+    title: 'Tagihan denda baru',
+    body: `Kamu terlambat ${fine.menitTerlambat} menit${sesi}. Denda ${rupiah(fine.nominal)} menunggu pembayaran.`,
+    sessionId: fine.sessionId,
+    fineId: fine.id,
+  };
+}
+
 /** SRS4-05: izin diterima membatalkan denda keterlambatan sesi itu → praktikan pemilik denda. */
 export function pesanTagihanDibatalkan(
   fine: { id: string; userId: string; sessionId: string; nominal: number },

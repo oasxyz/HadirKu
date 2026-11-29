@@ -1,0 +1,71 @@
+# SRS4-03 (PIC B — Annis): Dashboard Aslab.
+# Tab Hari Ini (sedang berlangsung → Rekap, daftar asprak, jadwal per lab) lalu tab Riwayat
+# (grafik denda dan riwayat pembayaran).
+#
+# Data: jalankan dulu `node scripts/seed-demo-aslab.mjs` (jam sesi dihitung dari jam komputer,
+# jalankan di 09.00–17.00 supaya ada sesi yang sedang berlangsung).
+# Pakai:
+#   maestro test .maestro/aslab-dashboard.yaml -e ASLAB_EMAIL=... -e ASLAB_SANDI=... [-e DEV_URL=...]
+appId: com.oasxyz.HadirKu
+---
+- runFlow:
+    file: subflows/masuk.yaml
+    env:
+      EMAIL: ${ASLAB_EMAIL}
+      SANDI: ${ASLAB_SANDI}
+
+# Aslab: tab bar hanya Beranda, Profil, Dashboard.
+- assertNotVisible: "Rekap"
+- tapOn: "Dashboard"
+- extendedWaitUntil:
+    visible: "Sedang Berlangsung"
+    timeout: 20000
+- assertVisible: "Ringkasan Lab"
+
+# Kartu Asprak membuka lembar daftar asprak.
+- tapOn:
+    text: '.*Asprak, .*sedang mengajar.*'
+- extendedWaitUntil:
+    visible: "Sedang mengajar"
+    timeout: 5000
+- tapOn:
+    text: "Tutup"
+    index: 0
+- assertNotVisible: "Sedang mengajar"
+
+# Jadwal Lab Hari Ini: pengalih lab, Dekanat sengaja kosong di data demo.
+- scrollUntilVisible:
+    element: "Jadwal Lab Hari Ini"
+- tapOn: "Dekanat"
+- assertVisible: "Dekanat FSM"
+- assertVisible: "Belum ada jadwal di lab ini hari ini."
+
+# Kartu sesi berlangsung membuka Rekap Kehadiran sesi itu.
+- scrollUntilVisible:
+    element:
+      text: '.*Ketuk untuk detail.*'
+    direction: UP
+- tapOn:
+    text: '.*Ketuk untuk detail.*'
+    index: 0
+- extendedWaitUntil:
+    visible: "Daftar Peserta"
+    timeout: 15000
+- back
+- extendedWaitUntil:
+    visible: "Sedang Berlangsung"
+    timeout: 10000
+
+# Tab Riwayat: grafik denda per periode dan riwayat pembayaran.
+- tapOn: "Riwayat"
+- extendedWaitUntil:
+    visible: "Keuangan Denda"
+    timeout: 10000
+- assertVisible: "Denda belum dibayar"
+- tapOn: "Minggu ini"
+- assertVisible: "Denda lunas"
+- scrollUntilVisible:
+    element: "Pembayaran"
+- tapOn: "Pembayaran"
+- assertVisible:
+    text: 'Lunas .*'

@@ -1,0 +1,58 @@
+# SRS4-04 (PIC B — Annis): notifikasi praktikan.
+# Profil (3 terbaru) → Lihat semua → geser untuk hapus + Urungkan → ketuk notifikasi membuka
+# halaman tujuannya (deep link in-app).
+#
+# Data: jalankan dulu
+#   node scripts/seed-demo-aslab.mjs --asprak <email-asprak> --praktikan <PRAKTIKAN_EMAIL>
+# Akun praktikan harus akun email + kata sandi (bukan akun Google) supaya bisa masuk lewat form.
+# Pakai:
+#   maestro test .maestro/praktikan-notifikasi.yaml -e PRAKTIKAN_EMAIL=... -e PRAKTIKAN_SANDI=... [-e DEV_URL=...]
+appId: com.oasxyz.HadirKu
+---
+- runFlow:
+    file: subflows/masuk.yaml
+    env:
+      EMAIL: ${PRAKTIKAN_EMAIL}
+      SANDI: ${PRAKTIKAN_SANDI}
+
+# SRS4-03: tombol Absen ada di tengah tab bar praktikan.
+- assertVisible:
+    text: '.*(Absen|Sudah).*'
+
+# Profil: hanya 3 notifikasi terbaru + Lihat semua.
+- tapOn: "Profil"
+- scrollUntilVisible:
+    element: "Pemberitahuan.*"
+- assertVisible: "Sesi praktikum dibuka"
+- assertNotVisible: "Pindah kelas diterima"
+- scrollUntilVisible:
+    element: 'Lihat semua.*'
+- tapOn: 'Lihat semua.*'
+
+# Halaman Notifikasi: semua notifikasi.
+- extendedWaitUntil:
+    visible: '.*Geser ke kiri untuk menghapus.*'
+    timeout: 15000
+- scrollUntilVisible:
+    element: "Pindah kelas diterima"
+
+# Geser ke kiri untuk menghapus, lalu Urungkan.
+- swipe:
+    from: "Pindah kelas diterima"
+    direction: LEFT
+- extendedWaitUntil:
+    visible: "Notifikasi dihapus"
+    timeout: 5000
+- tapOn: "Urungkan"
+- extendedWaitUntil:
+    visible: "Pindah kelas diterima"
+    timeout: 5000
+
+# Ketuk notifikasi: Izin diterima membuka tab Izin (Pengajuan Izin untuk praktikan).
+- scrollUntilVisible:
+    element: "Izin diterima"
+    direction: UP
+- tapOn: "Izin diterima"
+- extendedWaitUntil:
+    visible: "Pengajuan Izin"
+    timeout: 10000
