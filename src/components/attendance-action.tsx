@@ -5,7 +5,7 @@ import {
   runTransaction,
 } from '@react-native-firebase/firestore';
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -57,6 +57,8 @@ interface AttendanceActionProps {
   radiusMeter: number | null;
   labName?: string | null;
   locked: boolean;
+  /** Dari tombol Absen: buka kamera sekali secara otomatis begitu presensi tidak terkunci. */
+  bukaKameraOtomatis?: boolean;
   onSuccess?: (result: AttendanceSubmitResult) => void;
 }
 
@@ -89,6 +91,7 @@ export function AttendanceAction({
   radiusMeter,
   labName,
   locked,
+  bukaKameraOtomatis = false,
   onSuccess,
 }: AttendanceActionProps) {
   const currentUser = useCurrentUser();
@@ -275,6 +278,8 @@ export function AttendanceAction({
             metode,
             menitTerlambat: keterlambatan.menitTerlambat,
             fineId: keterlambatan.terlambat ? fId : null,
+            // SRS Sprint 4 Bab 2 poin 10: salinan info sesi untuk riwayat.
+            sessionSnapshot,
           };
           if (jarakMeter !== null) attendancePayload.jarakMeter = jarakMeter;
           if (radiusMeter !== null) attendancePayload.radiusSaatPresensi = radiusMeter;
@@ -296,6 +301,7 @@ export function AttendanceAction({
               midtransOrderId: null,
               snapToken: null,
               snapRedirectUrl: null,
+              sessionSnapshot,
             };
             tx.set(fineRef, finePayload);
           }
@@ -386,6 +392,16 @@ export function AttendanceAction({
       tampilkanToast,
     ],
   );
+
+  // Tombol Absen di tab bar: langsung buka kamera begitu lokasi memenuhi syarat (sekali saja).
+  // Kode yang dipindai tetap divalidasi: harus kode sesi ini, sesi sedang dibuka, praktikan
+  // peserta sesi, dan berada di radius lab (dicek lagi oleh Firestore rules).
+  const sudahBukaOtomatisRef = useRef(false);
+  useEffect(() => {
+    if (!bukaKameraOtomatis || locked || sudahBukaOtomatisRef.current) return;
+    sudahBukaOtomatisRef.current = true;
+    void openCameraScanner();
+  }, [bukaKameraOtomatis, locked, openCameraScanner]);
 
   const retryPermission = useCallback(async () => {
     setPermissionDenied(false);

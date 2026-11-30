@@ -38,7 +38,8 @@ export function useSesiAbsen(): TombolAbsen {
       aktif: true,
       label: 'Absen',
       keterangan: `Buka kamera presensi ${sesi.session.praktikum} ${sesi.session.kelasLab}`,
-      buka: () => router.push(`/presensi/${sesi.session.id}` as Href),
+      // `kamera=1`: layar presensi langsung membuka kamera begitu lokasi memenuhi syarat.
+      buka: () => router.push(`/presensi/${sesi.session.id}?kamera=1` as Href),
       sesi,
     };
   }

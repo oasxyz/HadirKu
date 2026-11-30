@@ -47,7 +47,8 @@ const FINE_STATUS_META: Record<FineStatus, { label: string; tone: BadgeTone }> =
 };
 
 export default function PresensiScreen() {
-  const { sessionId } = useLocalSearchParams<{ sessionId: string }>();
+  // `kamera=1` dari tombol Absen di tab bar: kamera langsung terbuka saat lokasi valid.
+  const { sessionId, kamera } = useLocalSearchParams<{ sessionId: string; kamera?: string }>();
   const currentUser = useCurrentUser();
   const { sessions, attendances } = useSessions();
   const { leaveRequests } = useLeaveRequests();
@@ -278,6 +279,7 @@ export default function PresensiScreen() {
             radiusMeter={locationState.labRadiusMeter}
             labName={locationState.labName}
             locked={locked}
+            bukaKameraOtomatis={kamera === '1'}
             onSuccess={(result) => {
               setLastResult(result);
               setShowSuccess(true);

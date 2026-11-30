@@ -76,11 +76,11 @@ export default function SessionControls({ sessionId }: { sessionId: string }) {
     // Keputusan PM (30 Nov 2026): peserta yang tidak presensi dan tidak punya izin diterima kena
     // denda alpha dengan nominal sama seperti denda telat lab ini. Berjalan di latar belakang.
     if (session) {
-      buatDendaAlpha({ ...session, status: 'ditutup' }, labSesi?.dendaPerKelambatan).catch((err) =>
+      buatDendaAlpha({ ...session, status: 'ditutup' }, labSesi?.dendaPerKelambatan, labSesi?.namaLab).catch((err) =>
         Logger.error('FIRESTORE', 'DENDA_ALPHA_TUTUP_SESI', err),
       );
     }
-  }, [sessionId, updateSession, session, labSesi?.dendaPerKelambatan]);
+  }, [sessionId, updateSession, session, labSesi?.dendaPerKelambatan, labSesi?.namaLab]);
 
   useEffect(() => {
     if (!session || session.status !== 'dibuka') return;

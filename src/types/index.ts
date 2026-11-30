@@ -108,6 +108,19 @@ export interface SessionSecret {
 
 export type AttendanceMethod = 'qr' | 'kode';
 
+/**
+ * SRS Sprint 4 Bab 2 poin 10: ringkasan sesi yang disalin ke `attendances`/`fines` saat dibuat,
+ * supaya riwayat tetap terbaca walau dokumen sesi diarsipkan/dihapus.
+ */
+export interface SessionSnapshotData {
+  praktikum: string;
+  kelasLab: string;
+  tanggal: string;
+  jamMulai: string;
+  jamSelesai: string;
+  labNama: string;
+}
+
 export interface Attendance {
   id: string; // Composite ID: sessionId_userId
   sessionId: string;
@@ -121,6 +134,7 @@ export interface Attendance {
   menitTerlambat?: number | null;
   // Sprint 4 (SRS4-06): rujukan ke dokumen fines yang dibuat atas keterlambatan ini (bila ada).
   fineId?: string | null;
+  sessionSnapshot?: SessionSnapshotData;
 }
 
 export type LeaveStatus = 'menunggu' | 'diterima' | 'ditolak';
@@ -227,6 +241,7 @@ export interface Fine {
   jumlahMenitTerlambat: number;
   /** 'alpha' = tidak hadir tanpa izin sampai sesi ditutup (keputusan PM 30 Nov 2026). Kosong = telat. */
   jenis?: 'telat' | 'alpha';
+  sessionSnapshot?: SessionSnapshotData;
   nominal: number; // rupiah
   status: FineStatus;
   createdAt: string;

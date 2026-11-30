@@ -89,11 +89,23 @@ async function buatDendaAlphaSesi(
   if (peserta.length === 0) return 0;
   const labId = typeof sesi.labId === "string" ? sesi.labId : null;
   let nominal = DENDA_DEFAULT;
+  let labNama = "-";
   if (labId) {
     const lab = await db.collection("labs").doc(labId).get();
     const n = lab.get("dendaPerKelambatan") ?? lab.get("dendaNominal");
     if (typeof n === "number" && n > 0) nominal = n;
+    const nama = lab.get("namaLab");
+    if (typeof nama === "string" && nama.trim()) labNama = nama.trim();
   }
+  // SRS Sprint 4 Bab 2 poin 10: salinan info sesi di dokumen denda.
+  const sessionSnapshot = {
+    praktikum: sesi.praktikum ?? "Praktikum",
+    kelasLab: sesi.kelasLab ?? "-",
+    tanggal: sesi.tanggal ?? "",
+    jamMulai: sesi.jamMulai ?? "",
+    jamSelesai: sesi.jamSelesai ?? "",
+    labNama,
+  };
   const waktu = new Date().toISOString();
   let dibuat = 0;
   for (const uid of peserta) {
@@ -120,6 +132,7 @@ async function buatDendaAlphaSesi(
         midtransOrderId: null,
         snapToken: null,
         snapRedirectUrl: null,
+        sessionSnapshot,
       });
       dibuat += 1;
     } catch {
