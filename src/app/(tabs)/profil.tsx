@@ -8,7 +8,7 @@ import { KartuKelasPraktikan } from '@/components/kartu-kelas-praktikan';
 import { BarisNotifikasi } from '@/components/notifikasi/baris-notifikasi';
 import { KartuKondisi } from '@/components/peta/kartu-kondisi';
 import { useToast } from '@/components/toast';
-import { Avatar, Badge, GlassCard, Screen, SectionTitle, TopBar } from '@/components/ui';
+import { Avatar, Badge, formatRupiah, GlassCard, Screen, SectionTitle, TopBar } from '@/components/ui';
 import { Palette } from '@/constants/theme';
 import { useAuth } from '@/context/auth-context';
 import {
@@ -17,6 +17,7 @@ import {
   usePushNotifikasi,
   type StatusPush,
 } from '@/services/notifications';
+import { useFines } from '@/hooks/use-fines';
 import { tujuanNotifikasi } from '@/utils/tujuan-notifikasi';
 import { isAslabLike, isStafLab } from '@/types';
 
@@ -49,6 +50,21 @@ export default function ProfilScreen() {
         ? 'Asisten Praktikum'
         : 'Praktikan';
   const emailDisplay = currentUser?.email || firebaseUser?.email || '-';
+
+  // Ringkasan denda praktikan untuk baris Tagihan & Pembayaran.
+  const { fines, loading: tagihanMemuat } = useFines({
+    userId: currentUser?.id ?? null,
+    enabled: currentUser !== null && !isAsisten,
+  });
+  const belumDibayar = fines.filter((f) => ['pending', 'processing', 'failed', 'expired'].includes(f.status));
+  const totalBelum = belumDibayar.reduce((jumlah, f) => jumlah + f.nominal, 0);
+  const ringkasTagihan = tagihanMemuat
+    ? 'Memuat tagihan…'
+    : belumDibayar.length > 0
+      ? `${formatRupiah(totalBelum)} belum dibayar · ${belumDibayar.length} tagihan`
+      : fines.length > 0
+        ? 'Semua denda sudah lunas'
+        : 'Belum ada tagihan denda';
   const nimDisplay = currentUser?.nim || 'Belum diisi';
 
   async function handleLogout() {
@@ -100,6 +116,23 @@ export default function ProfilScreen() {
       {/* Praktikan memilih kelasnya sendiri; asisten memakai kelas ini untuk mengisi peserta sesi. */}
       {/* Kelas praktikum: pilih pertama kali, lalu pindah lewat persetujuan asisten. */}
       {!isAsisten && currentUser ? <KartuKelasPraktikan /> : null}
+
+      {/* SRS4-08: pintu masuk ke Tagihan & Pembayaran untuk praktikan (sebelumnya hanya lewat notifikasi). */}
+      {!isAsisten && currentUser ? (
+        <Pressable
+          onPress={() => router.push('/pembayaran' as Href)}
+          accessibilityRole="button"
+          accessibilityLabel={`Tagihan dan Pembayaran. ${ringkasTagihan}`}
+          style={({ pressed }) => [styles.barisTagihan, pressed && { transform: [{ scale: 0.98 }] }]}>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={styles.barisTagihanJudul}>Tagihan &amp; Pembayaran</Text>
+            <Text style={styles.barisTagihanSub} numberOfLines={1}>
+              {ringkasTagihan}
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={16} color={Palette.textMuted} />
+        </Pressable>
+      ) : null}
 
       {push.status === 'ditolak' ? (
         <GlassCard>
@@ -220,6 +253,19 @@ export default function ProfilScreen() {
 }
 
 const styles = StyleSheet.create({
+  barisTagihan: {
+    alignItems: 'center',
+    backgroundColor: '#F7F6FB',
+    borderColor: Palette.border,
+    borderRadius: 18,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 13,
+  },
+  barisTagihanJudul: { color: Palette.text, fontSize: 15, fontWeight: '700' },
+  barisTagihanSub: { color: Palette.textSecondary, fontSize: 12 },
   banner: {
     alignItems: 'center',
     backgroundColor: Palette.warningMuted,

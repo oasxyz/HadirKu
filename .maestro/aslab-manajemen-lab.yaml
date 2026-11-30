@@ -15,7 +15,7 @@ appId: com.oasxyz.HadirKu
 - extendedWaitUntil:
     visible: "Kelola Laboratorium"
     timeout: 15000
-- assertVisible: "+ Tambah Lab"
+- assertVisible: "Tambah Lab"
 - tapOn: "Bulk CSV"
 - extendedWaitUntil:
     visible: "Bulk Import CSV"

@@ -1,19 +1,12 @@
-import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
-import {
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { BulkRowCard, formatRupiah } from '@/components/ui';
-import { DAFTAR_KELAS } from '@/constants/kelas';
+import { LembarBawah } from '@/components/dashboard/lembar-bawah';
+import { Isian, PesanGalat, PilihSegmen, ProgresIsian } from '@/components/kelola/bagian-kelola';
+import { GridKelas } from '@/components/matkul/lembar-matkul';
+import { TombolTebal } from '@/components/matkul/popup-konfirmasi';
+import { namaLabSingkat } from '@/components/peta/aktivitas-lab';
+import { formatRupiah } from '@/components/ui';
 import { Palette } from '@/constants/theme';
 import type { BulkImportKind } from '@/types';
 import {
@@ -40,6 +33,8 @@ export function BulkInsertScroll({
 }: BulkInsertScrollProps) {
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [modalError, setModalError] = useState<string | null>(null);
+  // Naik setiap simpan ditolak supaya pesan galat bergoyang lagi walau isinya sama.
+  const [kunciGalat, setKunciGalat] = useState(0);
 
   // State form modal edit Lab
   const [editId, setEditId] = useState('');
@@ -61,11 +56,7 @@ export function BulkInsertScroll({
 
   const knownLabIds = knownLabs.map((l) => l.id);
 
-  const countAccepted = rows.filter(
-    (r) => r.valid && (r.decision === 'accepted' || r.decision === 'edited'),
-  ).length;
   const countInvalid = rows.filter((r) => !r.valid && r.decision !== 'rejected').length;
-  const countRejected = rows.filter((r) => r.decision === 'rejected').length;
 
   function openEditModal(row: BulkDraftRow) {
     setEditingIndex(row.rowIndex);
@@ -175,6 +166,7 @@ export function BulkInsertScroll({
 
     if (target && !target.valid) {
       setModalError(target.errors.join(' · '));
+      setKunciGalat((n) => n + 1);
       return;
     }
 
@@ -191,544 +183,349 @@ export function BulkInsertScroll({
     }
   }
 
-  function renderRowText(row: BulkDraftRow): { title: string; subtitle: string } {
+  /** Teks satu baris: judul (nama saja), sub (data utama), detail (email/ID, lebih redup). */
+  function renderRowText(row: BulkDraftRow): { title: string; subtitle: string; detail: string } {
     if (kind === 'lab') {
       const p = row.payload as ParsedLabPayload;
-      const kelasStr = p.subKelas.length > 0 ? ` · Kelas ${p.subKelas.join(', ')}` : '';
       return {
-        title: `${p.namaLab || '(Tanpa Nama)'} (${p.id || '-'})`,
-        subtitle: `Radius ${p.radiusMeter}m · Grace ${p.gracePeriodMenit}m · ${formatRupiah(p.dendaNominal)}${kelasStr}`,
+        title: p.namaLab || '(Tanpa Nama)',
+        subtitle: `${p.radiusMeter} m · telat ${p.gracePeriodMenit} mnt · ${formatRupiah(p.dendaNominal)}`,
+        detail: `ID ${p.id || '-'}${p.subKelas.length > 0 ? ` · Kelas ${p.subKelas.join(', ')}` : ''}`,
       };
     }
     if (kind === 'praktikan') {
       const p = row.payload as ParsedPraktikanPayload;
       return {
-        title: `${p.nama || '(Tanpa Nama)'} · ${p.nim || '-'}`,
-        subtitle: `${p.email || '-'} · Kelas ${p.kelas || '-'}`,
+        title: p.nama || '(Tanpa Nama)',
+        subtitle: `${p.nim || '-'} · Kelas ${p.kelas || '-'}`,
+        detail: p.email || '-',
       };
     }
     const p = row.payload as ParsedAsprakPayload;
     return {
-      title: `${p.nama || '(Tanpa Nama)'} · ${p.nim || '-'}`,
-      subtitle: `${p.email || '-'} · Kelas ${p.kelas || '-'} · Lab: ${p.labId || '-'}`,
+      title: p.nama || '(Tanpa Nama)',
+      subtitle: `${p.nim || '-'} · Kelas ${p.kelas || '-'} · ${p.labId || '-'}`,
+      detail: p.email || '-',
     };
   }
 
+  // Status tampilan tiap baris, dipakai kotak filter dan daftar.
+  const [filterBaris, setFilterBaris] = useState<StatusBaris | null>(null);
+  const hitungStatus: Record<StatusBaris, number> = { siap: 0, perlu: 0, belum: 0, tolak: 0 };
+  rows.forEach((r) => {
+    hitungStatus[statusBaris(r)] += 1;
+  });
+  const barisTampil = filterBaris ? rows.filter((r) => statusBaris(r) === filterBaris) : rows;
+
+  // Bilah kemajuan lembar edit: isian wajib yang sudah terisi.
+  const wajib =
+    kind === 'lab'
+      ? [editNamaLab.trim().length >= 3, editLat.trim() !== '' && !Number.isNaN(Number(editLat)), editLng.trim() !== '' && !Number.isNaN(Number(editLng))]
+      : [
+          editNamaUser.trim() !== '',
+          /^\d{6,20}$/.test(editNim.trim()),
+          /^\S+@\S+\.\S+$/.test(editEmail.trim()),
+          editKelas !== '',
+          ...(kind === 'asprak' ? [editLabId.trim() !== ''] : []),
+        ];
+  const wajibTerisi = wajib.filter(Boolean).length;
+  const wajibTotal = wajib.length;
+
   return (
     <View style={styles.wrapper}>
-      {/* Ringkasan & Aksi Massal */}
-      <View style={styles.summaryBar}>
-        <View style={styles.summaryBadges}>
-          <View style={[styles.statPill, styles.statPillPrimary]}>
-            <Text style={styles.statPillTextLight}>Siap: {countAccepted}</Text>
-          </View>
-          {countInvalid > 0 ? (
-            <View style={[styles.statPill, styles.statPillWarn]}>
-              <Text style={styles.statPillTextWarn}>Perlu Edit: {countInvalid}</Text>
-            </View>
-          ) : null}
-          {countRejected > 0 ? (
-            <View style={styles.statPill}>
-              <Text style={styles.statPillText}>Ditolak: {countRejected}</Text>
-            </View>
-          ) : null}
+      {/* Ringkasan & Aksi Massal: kotak filter seperti kotak Hadir/Sakit/Izin/Belum Hadir di Rekap.
+          Ketuk kotak untuk menyaring daftar, ketuk lagi untuk menampilkan semua. */}
+      <View style={styles.ringkas}>
+        <View style={styles.kotakBaris}>
+          {KOTAK_FILTER.map((k) => (
+            <KotakFilter
+              key={k.nilai}
+              label={k.label}
+              nilai={hitungStatus[k.nilai]}
+              warna={k.warna}
+              terpilih={filterBaris === k.nilai}
+              onPress={() => setFilterBaris(filterBaris === k.nilai ? null : k.nilai)}
+            />
+          ))}
         </View>
-
-        <View style={styles.quickActionRow}>
+        <View style={styles.massal}>
           <Pressable
             onPress={handleAcceptAllValid}
-            style={({ pressed }) => [styles.quickBtn, pressed && styles.pressed]}>
-            <Text style={styles.quickBtnText}>Terima Semua Valid</Text>
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.massalTombol, styles.tombolBarisHitam, pressed && styles.tombolDitekan]}>
+            <Text style={[styles.tombolBarisTeks, { color: '#FFFFFF' }]}>Terima semua valid</Text>
           </Pressable>
           {countInvalid > 0 ? (
             <Pressable
               onPress={handleRejectAllInvalid}
-              style={({ pressed }) => [styles.quickBtn, pressed && styles.pressed]}>
-              <Text style={styles.quickBtnText}>Tolak Semua Invalid</Text>
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.massalTombol, pressed && styles.tombolDitekan]}>
+              <Text style={styles.tombolBarisTeks}>Tolak yang salah</Text>
             </Pressable>
           ) : null}
         </View>
       </View>
 
-      {/* Daftar Baris CSV */}
+      {/* Daftar Baris CSV: satu kartu per baris. Kode kiri = nomor baris CSV, status teks di kanan,
+          aksi kecil rata kanan (Tolak teks, Edit putih, Terima hitam). */}
       <View style={styles.list}>
-        {rows.map((row) => {
-          const { title, subtitle } = renderRowText(row);
-          const msg =
-            row.decision === 'rejected'
-              ? 'Baris ditolak dan tidak akan disimpan.'
-              : row.errors.length > 0
-                ? `Perlu perbaikan: ${row.errors.join(' · ')}`
-                : undefined;
-
+        {barisTampil.length === 0 ? (
+          <Text style={styles.kosong}>Tidak ada baris dengan status ini. Ketuk kotaknya lagi untuk menampilkan semua.</Text>
+        ) : null}
+        {barisTampil.map((row) => {
+          const { title, subtitle, detail } = renderRowText(row);
+          const diterima = row.decision === 'accepted' || row.decision === 'edited';
+          const ditolak = row.decision === 'rejected';
+          const perluEdit = !ditolak && row.errors.length > 0;
+          const siap = diterima && !perluEdit;
+          const status = ditolak ? 'Ditolak' : perluEdit ? 'Perlu edit' : row.decision === 'edited' ? 'Diedit' : siap ? 'Diterima' : 'Belum diperiksa';
           return (
-            <BulkRowCard
-              key={`${kind}-${row.rowIndex}`}
-              index={row.rowIndex}
-              title={title}
-              subtitle={subtitle}
-              status={row.decision}
-              message={msg}
-              onAccept={
-                row.decision !== 'accepted' && row.decision !== 'edited'
-                  ? () => handleAcceptRow(row)
-                  : undefined
-              }
-              onEdit={() => openEditModal(row)}
-              onReject={
-                row.decision !== 'rejected' ? () => handleRejectRow(row.rowIndex) : undefined
-              }
-            />
+            <View key={`${kind}-${row.rowIndex}`} style={[styles.baris, siap && styles.barisSiap, perluEdit && styles.barisGalat, ditolak && styles.barisTolak]}>
+              <View style={styles.barisKepala}>
+                <Text style={[styles.barisNama, ditolak && styles.coret]} numberOfLines={1}>
+                  {title}
+                </Text>
+                <Text
+                  style={[
+                    styles.status,
+                    siap && { color: Palette.primary },
+                    perluEdit && { color: Palette.danger },
+                  ]}>
+                  {status}
+                </Text>
+              </View>
+              <Text style={styles.barisSub} numberOfLines={1}>
+                {subtitle}
+              </Text>
+              <Text style={styles.barisDetail} numberOfLines={1}>
+                {detail}
+              </Text>
+              {perluEdit ? <Text style={styles.galat}>{row.errors.join(' · ')}</Text> : null}
+              <View style={styles.barisAksi}>
+                {ditolak ? null : <TombolBaris label="Tolak" onPress={() => handleRejectRow(row.rowIndex)} />}
+                <TombolBaris label="Edit" onPress={() => openEditModal(row)} />
+                {siap ? null : <TombolBaris label={ditolak ? 'Terima lagi' : 'Terima'} hitam onPress={() => handleAcceptRow(row)} />}
+              </View>
+            </View>
           );
         })}
       </View>
 
-      {/* Modal Edit Baris CSV */}
-      <Modal
-        visible={editingIndex !== null}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setEditingIndex(null)}>
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={styles.modalBackdrop}>
-          <View style={styles.modalSheet}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>
-                Edit Baris #{editingIndex !== null ? editingIndex + 1 : ''}
-              </Text>
-              <Pressable onPress={() => setEditingIndex(null)} hitSlop={10}>
-                <Ionicons name="close-circle" size={28} color={Palette.textSecondary} />
-              </Pressable>
-            </View>
-
-            <ScrollView
-              showsVerticalScrollIndicator={false}
-              keyboardShouldPersistTaps="handled"
-              contentContainerStyle={styles.modalForm}>
-              {kind === 'lab' ? (
-                <>
-                  <View style={styles.fieldStack}>
-                    <Text style={styles.label}>Nama Laboratorium *</Text>
-                    <TextInput
-                      style={styles.input}
-                      value={editNamaLab}
-                      onChangeText={setEditNamaLab}
-                      placeholder="Lab Multimedia"
-                      placeholderTextColor={Palette.textMuted}
-                    />
-                  </View>
-
-                  <View style={styles.fieldStack}>
-                    <Text style={styles.label}>ID Dokumen Lab</Text>
-                    <TextInput
-                      style={styles.input}
-                      value={editId}
-                      onChangeText={setEditId}
-                      autoCapitalize="none"
-                      placeholder="lab-multimedia"
-                      placeholderTextColor={Palette.textMuted}
-                    />
-                  </View>
-
-                  <View style={styles.fieldStack}>
-                    <Text style={styles.label}>Deskripsi</Text>
-                    <TextInput
-                      style={styles.input}
-                      value={editDeskripsi}
-                      onChangeText={setEditDeskripsi}
-                      placeholder="Gedung E FSM UNDIP"
-                      placeholderTextColor={Palette.textMuted}
-                    />
-                  </View>
-
-                  <View style={styles.fieldRow}>
-                    <View style={styles.fieldHalf}>
-                      <Text style={styles.label}>Latitude *</Text>
-                      <TextInput
-                        style={styles.input}
-                        value={editLat}
-                        onChangeText={setEditLat}
-                        keyboardType="numeric"
-                      />
-                    </View>
-                    <View style={styles.fieldHalf}>
-                      <Text style={styles.label}>Longitude *</Text>
-                      <TextInput
-                        style={styles.input}
-                        value={editLng}
-                        onChangeText={setEditLng}
-                        keyboardType="numeric"
-                      />
-                    </View>
-                  </View>
-
-                  <View style={styles.fieldRow}>
-                    <View style={styles.fieldHalf}>
-                      <Text style={styles.label}>Radius (20–200 m)</Text>
-                      <TextInput
-                        style={styles.input}
-                        value={editRadius}
-                        onChangeText={setEditRadius}
-                        keyboardType="number-pad"
-                      />
-                    </View>
-                    <View style={styles.fieldHalf}>
-                      <Text style={styles.label}>Grace (Menit)</Text>
-                      <TextInput
-                        style={styles.input}
-                        value={editGrace}
-                        onChangeText={setEditGrace}
-                        keyboardType="number-pad"
-                      />
-                    </View>
-                  </View>
-
-                  <View style={styles.fieldStack}>
-                    <Text style={styles.label}>Nominal Denda (Rp)</Text>
-                    <TextInput
-                      style={styles.input}
-                      value={editDenda}
-                      onChangeText={(v) => setEditDenda(v.replace(/\D/g, ''))}
-                      keyboardType="number-pad"
-                    />
-                  </View>
-
-                  <View style={styles.fieldStack}>
-                    <Text style={styles.label}>Sub-Kelas</Text>
-                    <View style={styles.chipsWrap}>
-                      {DAFTAR_KELAS.map((kode) => {
-                        const aktif = editSubKelas.includes(kode);
-                        return (
-                          <Pressable
-                            key={kode}
-                            onPress={() => toggleSubKelas(kode)}
-                            style={[styles.chipOption, aktif && styles.chipOptionActive]}>
-                            <Text
-                              style={[styles.chipOptionText, aktif && styles.chipOptionTextActive]}>
-                              {kode}
-                            </Text>
-                          </Pressable>
-                        );
-                      })}
-                    </View>
-                  </View>
-                </>
-              ) : (
-                <>
-                  <View style={styles.fieldStack}>
-                    <Text style={styles.label}>Nama Lengkap *</Text>
-                    <TextInput
-                      style={styles.input}
-                      value={editNamaUser}
-                      onChangeText={setEditNamaUser}
-                      placeholder="Contoh: Raka Pratama"
-                      placeholderTextColor={Palette.textMuted}
-                    />
-                  </View>
-
-                  <View style={styles.fieldStack}>
-                    <Text style={styles.label}>NIM (6–20 digit angka) *</Text>
-                    <TextInput
-                      style={styles.input}
-                      value={editNim}
-                      onChangeText={setEditNim}
-                      keyboardType="number-pad"
-                      placeholder="24060123120001"
-                      placeholderTextColor={Palette.textMuted}
-                    />
-                  </View>
-
-                  <View style={styles.fieldStack}>
-                    <Text style={styles.label}>Email Institusi *</Text>
-                    <TextInput
-                      style={styles.input}
-                      value={editEmail}
-                      onChangeText={setEditEmail}
-                      keyboardType="email-address"
-                      autoCapitalize="none"
-                      placeholder="nama@students.undip.ac.id"
-                      placeholderTextColor={Palette.textMuted}
-                    />
-                  </View>
-
-                  <View style={styles.fieldStack}>
-                    <Text style={styles.label}>Kelas Praktikum (A1–F2) *</Text>
-                    <View style={styles.chipsWrap}>
-                      {DAFTAR_KELAS.map((kode) => {
-                        const aktif = editKelas === kode;
-                        return (
-                          <Pressable
-                            key={kode}
-                            onPress={() => setEditKelas(kode)}
-                            style={[styles.chipOption, aktif && styles.chipOptionActive]}>
-                            <Text
-                              style={[styles.chipOptionText, aktif && styles.chipOptionTextActive]}>
-                              {kode}
-                            </Text>
-                          </Pressable>
-                        );
-                      })}
-                    </View>
-                  </View>
-
-                  {kind === 'asprak' ? (
-                    <View style={styles.fieldStack}>
-                      <Text style={styles.label}>Laboratorium Penugasan (labId) *</Text>
-                      {knownLabs.length > 0 ? (
-                        <View style={styles.chipsWrap}>
-                          {knownLabs.map((l) => {
-                            const aktif = editLabId === l.id;
-                            return (
-                              <Pressable
-                                key={l.id}
-                                onPress={() => setEditLabId(l.id)}
-                                style={[styles.chipOption, aktif && styles.chipOptionActive]}>
-                                <Text
-                                  style={[
-                                    styles.chipOptionText,
-                                    aktif && styles.chipOptionTextActive,
-                                  ]}>
-                                  {l.namaLab}
-                                </Text>
-                              </Pressable>
-                            );
-                          })}
-                        </View>
-                      ) : null}
-                      <TextInput
-                        style={styles.input}
-                        value={editLabId}
-                        onChangeText={setEditLabId}
-                        autoCapitalize="none"
-                        placeholder="lab-informatika-b"
-                        placeholderTextColor={Palette.textMuted}
-                      />
-                    </View>
-                  ) : null}
-                </>
-              )}
-
-              {modalError ? (
-                <View style={styles.errorBanner}>
-                  <Text style={styles.errorBannerText}>{modalError}</Text>
-                </View>
-              ) : null}
-
-              <View style={styles.modalActions}>
-                <Pressable
-                  onPress={() => setEditingIndex(null)}
-                  style={({ pressed }) => [styles.cancelBtn, pressed && styles.pressed]}>
-                  <Text style={styles.cancelBtnText}>Batal</Text>
-                </Pressable>
-                <Pressable
-                  onPress={handleSaveEdit}
-                  style={({ pressed }) => [styles.saveBtn, pressed && styles.pressed]}>
-                  <Text style={styles.saveBtnText}>Simpan &amp; Terima Baris</Text>
-                </Pressable>
+      {/* Lembar edit baris (gaya sama dengan lembar Matkul & Kelas) */}
+      <LembarBawah
+        terbuka={editingIndex !== null}
+        onTutup={() => setEditingIndex(null)}
+        judul={`Edit baris ${editingIndex !== null ? editingIndex + 1 : ''}`}
+        sub="Perbaiki isian lalu terima barisnya">
+        <View style={styles.form}>
+          <ProgresIsian terisi={wajibTerisi} total={wajibTotal} />
+          {kind === 'lab' ? (
+            <>
+              <Isian label="Nama Laboratorium *" value={editNamaLab} onChangeText={setEditNamaLab} placeholder="Lab Multimedia" />
+              <Isian label="ID Dokumen Lab" value={editId} onChangeText={setEditId} autoCapitalize="none" placeholder="lab-multimedia" />
+              <Isian label="Deskripsi" value={editDeskripsi} onChangeText={setEditDeskripsi} placeholder="Gedung E FSM UNDIP" />
+              <View style={styles.duaKolom}>
+                <Isian label="Latitude *" value={editLat} onChangeText={setEditLat} keyboardType="numeric" />
+                <Isian label="Longitude *" value={editLng} onChangeText={setEditLng} keyboardType="numeric" />
               </View>
-            </ScrollView>
+              <View style={styles.duaKolom}>
+                <Isian label="Radius (20–200 m)" value={editRadius} onChangeText={setEditRadius} keyboardType="number-pad" />
+                <Isian label="Grace (Menit)" value={editGrace} onChangeText={setEditGrace} keyboardType="number-pad" />
+              </View>
+              <Isian
+                label={`Nominal Denda (${formatRupiah(Number(editDenda) || 0)})`}
+                value={editDenda}
+                onChangeText={(v) => setEditDenda(v.replace(/\D/g, ''))}
+                keyboardType="number-pad"
+              />
+              <Text style={styles.label}>Sub-Kelas</Text>
+              <GridKelas pilihan={editSubKelas} onTekan={toggleSubKelas} />
+            </>
+          ) : (
+            <>
+              <Isian label="Nama Lengkap *" value={editNamaUser} onChangeText={setEditNamaUser} placeholder="Contoh: Raka Pratama" />
+              <Isian
+                label="NIM (6–20 digit angka) *"
+                value={editNim}
+                onChangeText={setEditNim}
+                keyboardType="number-pad"
+                placeholder="24060123120001"
+              />
+              <Isian
+                label="Email Institusi *"
+                value={editEmail}
+                onChangeText={setEditEmail}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                placeholder="nama@students.undip.ac.id"
+              />
+              <Text style={styles.label}>Kelas Praktikum (A1–F2) *</Text>
+              <GridKelas pilihan={editKelas ? [editKelas] : []} onTekan={setEditKelas} />
+
+              {kind === 'asprak' ? (
+                <>
+                  <Text style={styles.label}>Laboratorium Penugasan (labId) *</Text>
+                  {knownLabs.length > 0 ? (
+                    <PilihSegmen
+                      gulir={knownLabs.length > 4}
+                      opsi={knownLabs.map((l) => ({ value: l.id, label: namaLabSingkat(l.namaLab).replace(/^Dekanat FSM$/, 'Dekanat') }))}
+                      nilai={editLabId}
+                      onPilih={setEditLabId}
+                    />
+                  ) : null}
+                  <Isian
+                    label="labId"
+                    value={editLabId}
+                    onChangeText={setEditLabId}
+                    autoCapitalize="none"
+                    placeholder="lab-informatika-b"
+                  />
+                </>
+              ) : null}
+            </>
+          )}
+
+          <PesanGalat pesan={modalError} kunci={kunciGalat} />
+
+          <View style={styles.aksiLembar}>
+            <TombolTebal label="Simpan & Terima Baris" onPress={handleSaveEdit} />
+            <TombolTebal label="Batal" varian="teks" onPress={() => setEditingIndex(null)} />
           </View>
-        </KeyboardAvoidingView>
-      </Modal>
+        </View>
+      </LembarBawah>
     </View>
   );
 }
 
+type StatusBaris = 'siap' | 'perlu' | 'belum' | 'tolak';
+
+function statusBaris(r: BulkDraftRow): StatusBaris {
+  if (r.decision === 'rejected') return 'tolak';
+  if (r.errors.length > 0) return 'perlu';
+  if (r.decision === 'accepted' || r.decision === 'edited') return 'siap';
+  return 'belum';
+}
+
+const KOTAK_FILTER: { nilai: StatusBaris; label: string; warna: string }[] = [
+  { nilai: 'siap', label: 'Siap', warna: Palette.primary },
+  { nilai: 'perlu', label: 'Perlu edit', warna: Palette.danger },
+  { nilai: 'belum', label: 'Belum', warna: Palette.text },
+  { nilai: 'tolak', label: 'Ditolak', warna: Palette.textMuted },
+];
+
+/** Kotak angka yang juga filter, sama dengan SummaryBox di Rekap. */
+function KotakFilter({
+  label,
+  nilai,
+  warna,
+  terpilih,
+  onPress,
+}: {
+  label: string;
+  nilai: number;
+  warna: string;
+  terpilih: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={{ selected: terpilih }}
+      accessibilityLabel={`${label} ${nilai} baris, ketuk untuk menyaring daftar`}
+      style={({ pressed }) => [styles.kotak, terpilih && styles.kotakTerpilih, pressed && { opacity: 0.75 }]}>
+      <Text style={[styles.kotakAngka, { color: terpilih ? '#FFFFFF' : warna }]}>{nilai}</Text>
+      <Text style={[styles.kotakLabel, terpilih && { color: '#FFFFFF' }]} numberOfLines={1}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+function TombolBaris({ label, onPress, hitam = false }: { label: string; onPress: () => void; hitam?: boolean }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      style={({ pressed }) => [styles.tombolBaris, { flex: 1 }, hitam && styles.tombolBarisHitam, pressed && styles.tombolDitekan]}>
+      <Text style={[styles.tombolBarisTeks, hitam && { color: '#FFFFFF' }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+const GARIS = '#E2DCEB';
+
 const styles = StyleSheet.create({
-  wrapper: {
-    gap: 12,
-  },
-  summaryBar: {
-    backgroundColor: '#F7F6FB',
-    borderColor: Palette.border,
-    borderRadius: 20,
-    borderWidth: 1,
-    gap: 10,
-    padding: 14,
-  },
-  summaryBadges: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  statPill: {
-    backgroundColor: '#FFFFFF',
-    borderColor: Palette.border,
-    borderRadius: 999,
-    borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-  },
-  statPillPrimary: {
-    backgroundColor: Palette.primary,
-    borderColor: Palette.primary,
-  },
-  statPillWarn: {
-    backgroundColor: Palette.warningMuted,
-    borderColor: Palette.warningMuted,
-  },
-  statPillText: {
-    color: Palette.textSecondary,
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  statPillTextLight: {
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  statPillTextWarn: {
-    color: Palette.warning,
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  quickActionRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  quickBtn: {
-    backgroundColor: '#FFFFFF',
-    borderColor: Palette.border,
-    borderRadius: 999,
-    borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-  },
-  quickBtnText: {
-    color: Palette.ink,
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  list: {
-    gap: 10,
-  },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(20, 14, 36, 0.48)',
-    justifyContent: 'flex-end',
-  },
-  modalSheet: {
-    backgroundColor: '#F7F6FB',
-    borderTopLeftRadius: 32,
-    borderTopRightRadius: 32,
-    maxHeight: '88%',
-    paddingHorizontal: 20,
-    paddingTop: 20,
-    paddingBottom: 28,
-  },
-  modalHeader: {
-    flexDirection: 'row',
+  wrapper: { gap: 12 },
+  ringkas: { gap: 12 },
+  kotakBaris: { flexDirection: 'row', gap: 8 },
+  kotak: {
     alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 14,
-  },
-  modalTitle: {
-    color: Palette.text,
-    fontSize: 18,
-    fontWeight: '700',
-  },
-  modalForm: {
-    gap: 12,
-    paddingBottom: 16,
-  },
-  fieldStack: {
-    gap: 6,
-  },
-  fieldRow: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  fieldHalf: {
+    backgroundColor: '#F7F6FB',
+    borderColor: Palette.border,
+    borderRadius: 18,
+    borderWidth: 1,
     flex: 1,
-    gap: 6,
+    gap: 2,
+    paddingHorizontal: 4,
+    paddingVertical: 14,
   },
-  label: {
-    color: Palette.textSecondary,
-    fontSize: 12,
-    fontWeight: '600',
+  kotakTerpilih: { backgroundColor: Palette.ink, borderColor: Palette.ink },
+  kotakAngka: { fontSize: 24, fontWeight: '700' },
+  kotakLabel: { color: Palette.textSecondary, fontSize: 11, fontWeight: '600' },
+  kosong: { color: Palette.textMuted, fontSize: 12.5, paddingVertical: 8, textAlign: 'center' },
+  massal: { flexDirection: 'row', gap: 10 },
+  massalTombol: {
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderColor: '#E2DCEB',
+    borderRadius: 999,
+    borderWidth: 2,
+    boxShadow: '0 3px 0 #E2DCEB',
+    flex: 1,
+    justifyContent: 'center',
+    marginBottom: 3,
+    minHeight: 42,
   },
-  input: {
+  list: { gap: 10 },
+  baris: {
     backgroundColor: '#FFFFFF',
     borderColor: Palette.border,
-    borderRadius: 16,
+    borderRadius: 18,
     borderWidth: 1,
-    color: Palette.text,
-    fontSize: 14,
+    gap: 3,
+    paddingBottom: 10,
     paddingHorizontal: 14,
-    paddingVertical: 10,
+    paddingTop: 12,
   },
-  chipsWrap: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  chipOption: {
-    backgroundColor: '#FFFFFF',
-    borderColor: Palette.border,
-    borderRadius: 12,
-    borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-  },
-  chipOptionActive: {
-    backgroundColor: Palette.ink,
-    borderColor: Palette.ink,
-  },
-  chipOptionText: {
-    color: Palette.textSecondary,
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  chipOptionTextActive: {
-    color: '#FFFFFF',
-    fontWeight: '700',
-  },
-  errorBanner: {
-    backgroundColor: Palette.dangerMuted,
-    borderRadius: 14,
-    padding: 12,
-  },
-  errorBannerText: {
-    color: Palette.danger,
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  modalActions: {
-    flexDirection: 'row',
-    gap: 10,
-    marginTop: 6,
-  },
-  cancelBtn: {
-    flex: 1,
+  barisSiap: { borderColor: Palette.primary, borderWidth: 1.5 },
+  barisGalat: { borderColor: 'rgba(225, 29, 72, 0.45)', borderWidth: 1.5 },
+  barisTolak: { backgroundColor: '#F3F1F6', opacity: 0.6 },
+  barisKepala: { alignItems: 'center', flexDirection: 'row', gap: 10 },
+  barisNama: { color: Palette.text, flex: 1, fontSize: 15, fontWeight: '700' },
+  coret: { textDecorationLine: 'line-through' },
+  barisSub: { color: Palette.textSecondary, fontSize: 12.5 },
+  barisDetail: { color: Palette.textMuted, fontSize: 12 },
+  status: { color: Palette.textMuted, fontSize: 11.5, fontWeight: '700' },
+  galat: { color: Palette.danger, fontSize: 12, lineHeight: 17, marginTop: 4 },
+  barisAksi: { flexDirection: 'row', gap: 8, marginTop: 10 },
+  tombolBaris: {
     alignItems: 'center',
-    justifyContent: 'center',
     backgroundColor: '#FFFFFF',
-    borderColor: Palette.border,
+    borderColor: GARIS,
     borderRadius: 999,
-    borderWidth: 1,
-    height: 48,
-  },
-  cancelBtnText: {
-    color: Palette.text,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  saveBtn: {
-    flex: 1,
-    alignItems: 'center',
+    borderWidth: 2,
+    boxShadow: `0 3px 0 ${GARIS}`,
     justifyContent: 'center',
-    backgroundColor: Palette.primary,
-    borderRadius: 999,
-    height: 48,
+    marginBottom: 3,
+    minHeight: 36,
+    paddingHorizontal: 16,
   },
-  saveBtnText: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  pressed: {
-    opacity: 0.75,
-  },
+  tombolBarisHitam: { backgroundColor: Palette.ink, borderColor: Palette.ink, boxShadow: '0 3px 0 #000000' },
+  tombolDitekan: { boxShadow: '0 0 0 transparent', transform: [{ translateY: 3 }] },
+  tombolBarisTeks: { color: Palette.text, fontSize: 13, fontWeight: '700' },
+  form: { gap: 12 },
+  duaKolom: { flexDirection: 'row', gap: 10 },
+  label: { color: Palette.textSecondary, fontSize: 12.5, fontWeight: '700' },
+  aksiLembar: { gap: 4, marginTop: 4 },
 });

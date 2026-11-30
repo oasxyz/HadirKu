@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ExpandableCalendar } from '@/components/expandable-calendar';
+import { PilihSegmen } from '@/components/kelola/bagian-kelola';
 import { IlustrasiKosong, IlustrasiLaptop, IlustrasiMenunggu } from '@/components/ilustrasi';
 import { KartuKosong } from '@/components/kartu-kosong';
 import {
@@ -17,9 +18,11 @@ import {
 } from '@/components/ui';
 import { Palette } from '@/constants/theme';
 import { useCurrentUser } from '@/context/auth-context';
+import { useKelasPraktikum } from '@/hooks/use-kelas';
 import { useSessions } from '@/hooks/use-sessions';
 import type { Attendance, Session } from '@/types';
-import { isStafLab } from '@/types';
+import { isAslabLike, isStafLab } from '@/types';
+import { kelasDiampu, sesiMilik } from '@/utils/kelas-praktikum';
 
 const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
@@ -49,15 +52,19 @@ export default function BerandaJadwalScreen() {
 
   const isAsisten = isStafLab(currentUser?.role);
 
+  // Aslab melihat semua sesi; tab "Sesi saya" menyaring ke sesi yang dia ajar / kelas yang dia ampu.
+  const isAslab = isAslabLike(currentUser?.role);
+  const [lingkup, setLingkup] = useState<'saya' | 'semua'>('saya');
+  const { kelas: daftarKelas } = useKelasPraktikum();
+  const uid = currentUser?.id ?? '';
+  const kelasIdSaya = new Set(kelasDiampu(daftarKelas, uid).map((k) => k.id));
+  const sesiLingkup = isAslab && lingkup === 'saya' ? sessions.filter((s) => sesiMilik(s, uid, kelasIdSaya)) : sessions;
+
   // Urutkan sesi berdasarkan tanggal dan jam mulai. Sesi yang diarsipkan cron (selesai > 24 jam,
   // SRS4-04) tidak tampil di Beranda; riwayatnya tetap ada di Catatan, Rekap, dan Dashboard.
-  const sortedSessions = useMemo(
-    () =>
-      sessions
-        .filter((session) => !session.diarsipkan)
-        .sort((a, b) => (a.tanggal + a.jamMulai).localeCompare(b.tanggal + b.jamMulai)),
-    [sessions],
-  );
+  const sortedSessions = sesiLingkup
+    .filter((session) => !session.diarsipkan)
+    .sort((a, b) => (a.tanggal + a.jamMulai).localeCompare(b.tanggal + b.jamMulai));
 
   const featured = sortedSessions.find((session) => session.status !== 'ditutup') ?? sortedSessions[0];
   const anchor = featured?.tanggal ?? toIso(new Date());
@@ -116,6 +123,17 @@ export default function BerandaJadwalScreen() {
           </Pressable>
         </View>
       </View>
+
+      {isAslab ? (
+        <PilihSegmen
+          opsi={[
+            { value: 'saya', label: 'Sesi saya' },
+            { value: 'semua', label: 'Semua sesi' },
+          ]}
+          nilai={lingkup}
+          onPilih={setLingkup}
+        />
+      ) : null}
 
       <SectionTitle title="Sesi Terdekat" />
       {featured ? (

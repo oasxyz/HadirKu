@@ -119,7 +119,8 @@ export function PemeriksaanIzin() {
 
   // 1. Filter by Assistant's Sessions
   const assistantSessionIds = new Set(
-    sessions.filter((s) => s.asistenId === currentUser.id).map((s) => s.id),
+    // useSessions sudah menyaring: sesi buatan sendiri + sesi kelas yang diampu (Matkul & Kelas).
+    sessions.map((s) => s.id),
   );
   const assistantRequests = leaveRequests.filter((req) =>
     assistantSessionIds.has(req.sessionId),

@@ -63,7 +63,8 @@ export default function RekapScreen() {
   // Sesi milik asisten yang login, terbaru di atas (tanggal lalu jam mulai, menurun)
   const assistantSessions = sessions
     // Sesi bertanggal tidak valid (data salah ketik) disembunyikan supaya urutan terbaru benar.
-    .filter((session) => session.asistenId === currentUser.id && tanggalValid(session.tanggal))
+    // useSessions sudah menyaring sesi milik sendiri + sesi kelas yang diampu.
+    .filter((session) => tanggalValid(session.tanggal))
     .sort(
       (a, b) =>
         b.tanggal.localeCompare(a.tanggal) || b.jamMulai.localeCompare(a.jamMulai),

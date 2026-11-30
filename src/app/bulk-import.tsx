@@ -1,19 +1,13 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams } from 'expo-router';
 import React, { useMemo, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { BulkInsertScroll } from '@/components/bulk-insert-scroll';
+import { IlustrasiPapanKlip } from '@/components/ilustrasi';
+import { JudulBagian, KartuFitur, KartuKaca, PilihSegmen, TombolKecil } from '@/components/kelola/bagian-kelola';
+import { TombolTebal } from '@/components/matkul/popup-konfirmasi';
 import { useToast } from '@/components/toast';
-import { EmptyNote, GlassCard, Screen, SectionTitle, TopBar } from '@/components/ui';
+import { EmptyNote, Screen, TopBar } from '@/components/ui';
 import { Palette } from '@/constants/theme';
 import { useCurrentUser } from '@/context/auth-context';
 import { useLabs } from '@/hooks/use-labs';
@@ -229,127 +223,66 @@ export default function BulkImportScreen() {
     }
   }
 
+  const labelJenis = TAB_JENIS.find((t) => t.value === kind)?.label ?? 'Data';
+
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      style={{ flex: 1 }}>
-      <Screen
-        withTabBar={false}
-        header={<TopBar title="Bulk Import CSV" back fallback="/dashboard" />}>
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
+      <Screen withTabBar={false} header={<TopBar title="Bulk Import CSV" back fallback="/dashboard" />}>
         <View style={styles.container}>
           {/* Pengalih 3 Jenis Bulk Import */}
-          <View style={styles.segmented} accessibilityRole="tablist">
-            {TAB_JENIS.map((item) => {
-              const aktif = kind === item.value;
-              return (
-                <Pressable
-                  key={item.value}
-                  onPress={() => setKind(item.value)}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: aktif }}
-                  style={[styles.segmentItem, aktif && styles.segmentItemActive]}>
-                  <Text style={[styles.segmentText, aktif && styles.segmentTextActive]}>
-                    {item.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          <PilihSegmen opsi={TAB_JENIS} nilai={kind} onPilih={setKind} />
 
-          {/* Kartu Panduan Kolom & Unggah CSV */}
-          <GlassCard style={styles.guideCard}>
-            <View style={{ gap: 4 }}>
-              <Text style={styles.guideTitle}>{info.judul}</Text>
-              <Text style={styles.guideDesc}>{info.keterangan}</Text>
-            </View>
+          {/* Kartu atas: apa yang diimpor (judul, aturan singkat, ilustrasi) */}
+          <KartuFitur
+            judul={info.judul}
+            ilustrasi={<IlustrasiPapanKlip lebar={84} />}>
+            <Text style={styles.guideDesc}>{info.keterangan}</Text>
+          </KartuFitur>
 
-            <View style={styles.columnsBox}>
-              <Text style={styles.columnsLabel}>Kolom Header CSV:</Text>
-              <Text style={styles.columnsMono}>{info.kolom}</Text>
-            </View>
-
+          {/* Format kolom + Template / Contoh Uji dalam satu kartu kaca */}
+          <KartuKaca>
+            <Text style={styles.columnsLabel}>Kolom header CSV</Text>
+            <Text style={styles.columnsMono}>{info.kolom}</Text>
+            <View style={styles.garis} />
             <View style={styles.buttonRow}>
-              <Pressable
-                onPress={handleDownloadTemplate}
-                accessibilityRole="button"
-                style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}>
-                <Ionicons name="download-outline" size={16} color={Palette.ink} />
-                <Text style={styles.secondaryButtonText}>Template</Text>
-              </Pressable>
-
-              <Pressable
-                onPress={handleLoadSample}
-                accessibilityRole="button"
-                style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}>
-                <Ionicons name="sparkles-outline" size={16} color={Palette.ink} />
-                <Text style={styles.secondaryButtonText}>Contoh Uji</Text>
-              </Pressable>
-
-              <Pressable
-                onPress={handlePickCsv}
-                disabled={picking}
-                accessibilityRole="button"
-                style={({ pressed }) => [styles.uploadButton, pressed && styles.pressed]}>
-                {picking ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
-                ) : (
-                  <>
-                    <Ionicons name="document-text-outline" size={16} color="#FFFFFF" />
-                    <Text style={styles.uploadButtonText}>Pilih CSV</Text>
-                  </>
-                )}
-              </Pressable>
+              <TombolKecil label="Unduh template" onPress={handleDownloadTemplate} />
+              <TombolKecil label="Contoh Uji" onPress={handleLoadSample} />
             </View>
-          </GlassCard>
+          </KartuKaca>
+
+          <TombolTebal label="Pilih CSV" onPress={handlePickCsv} sibuk={picking} />
 
           {/* Daftar Hasil Parse CSV */}
           {activeRows.length === 0 ? (
-            <EmptyNote
-              icon="cloud-upload-outline"
-              message={`Unduh ${TEMPLATE_FILENAME[kind]}, isi data, lalu ketuk Pilih CSV (atau ketuk Contoh Uji untuk mencoba alur Terima / Edit / Tolak).`}
-            />
+            <Text style={styles.petunjuk}>
+              Isi {TEMPLATE_FILENAME[kind]} lalu ketuk Pilih CSV. Contoh Uji memuat data percobaan untuk mencoba Terima, Edit, dan Tolak.
+            </Text>
           ) : (
             <>
-              <SectionTitle
-                title={`Hasil Parse (${activeRows.length} baris)`}
-                right={
+              <JudulBagian
+                judul={`Hasil Parse (${activeRows.length} baris)`}
+                kanan={
                   <Pressable
                     onPress={() => {
                       updateActiveRows([]);
                       setFileNameByKind((prev) => ({ ...prev, [kind]: null }));
                     }}
-                    hitSlop={8}>
+                    hitSlop={8}
+                    accessibilityRole="button">
                     <Text style={styles.resetLink}>Bersihkan</Text>
                   </Pressable>
                 }
               />
-              {activeFileName ? (
-                <Text style={styles.fileCaption}>Sumber berkas: {activeFileName}</Text>
-              ) : null}
+              {activeFileName ? <Text style={styles.fileCaption}>Sumber berkas: {activeFileName}</Text> : null}
 
-              <BulkInsertScroll
-                kind={kind}
-                rows={activeRows}
-                knownLabs={knownLabs}
-                onChangeRows={updateActiveRows}
-              />
+              <BulkInsertScroll kind={kind} rows={activeRows} knownLabs={knownLabs} onChangeRows={updateActiveRows} />
 
-              <Pressable
+              <TombolTebal
+                label={saving ? 'Menyimpan ke Firestore…' : `Simpan ${readyCount} ${labelJenis} Terpilih`}
                 onPress={handleCommitBatch}
-                disabled={saving || readyCount === 0}
-                accessibilityRole="button"
-                style={({ pressed }) => [
-                  styles.commitButton,
-                  (saving || readyCount === 0) && styles.commitButtonDisabled,
-                  pressed && styles.pressed,
-                ]}>
-                <Ionicons name="checkmark-done-outline" size={19} color="#FFFFFF" />
-                <Text style={styles.commitButtonText}>
-                  {saving
-                    ? 'Menyimpan ke Firestore…'
-                    : `Simpan ${readyCount} ${TAB_JENIS.find((t) => t.value === kind)?.label ?? 'Data'} Terpilih`}
-                </Text>
-              </Pressable>
+                disabled={readyCount === 0}
+                sibuk={saving}
+              />
             </>
           )}
         </View>
@@ -359,139 +292,13 @@ export default function BulkImportScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    gap: 16,
-    paddingBottom: 24,
-  },
-  segmented: {
-    backgroundColor: '#F7F6FB',
-    borderColor: Palette.border,
-    borderRadius: 999,
-    borderWidth: 1,
-    flexDirection: 'row',
-    gap: 4,
-    padding: 4,
-  },
-  segmentItem: {
-    alignItems: 'center',
-    borderRadius: 999,
-    flex: 1,
-    paddingVertical: 10,
-  },
-  segmentItemActive: {
-    backgroundColor: Palette.ink,
-  },
-  segmentText: {
-    color: Palette.textSecondary,
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  segmentTextActive: {
-    color: '#FFFFFF',
-    fontWeight: '700',
-  },
-  guideCard: {
-    backgroundColor: '#F7F6FB',
-    borderColor: Palette.border,
-    borderRadius: 24,
-    gap: 14,
-    padding: 18,
-  },
-  guideTitle: {
-    color: Palette.text,
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  guideDesc: {
-    color: Palette.textSecondary,
-    fontSize: 12,
-    lineHeight: 18,
-  },
-  columnsBox: {
-    backgroundColor: '#FFFFFF',
-    borderColor: Palette.border,
-    borderRadius: 14,
-    borderWidth: 1,
-    gap: 4,
-    padding: 12,
-  },
-  columnsLabel: {
-    color: Palette.textMuted,
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  columnsMono: {
-    color: Palette.ink,
-    fontSize: 12,
-    lineHeight: 18,
-  },
-  buttonRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  secondaryButton: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 5,
-    backgroundColor: '#FFFFFF',
-    borderColor: Palette.border,
-    borderRadius: 999,
-    borderWidth: 1,
-    height: 44,
-    paddingHorizontal: 10,
-  },
-  secondaryButtonText: {
-    color: Palette.ink,
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  uploadButton: {
-    flex: 1.15,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 5,
-    backgroundColor: Palette.primary,
-    borderRadius: 999,
-    height: 44,
-    paddingHorizontal: 12,
-  },
-  uploadButtonText: {
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  resetLink: {
-    color: Palette.primary,
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  fileCaption: {
-    color: Palette.textMuted,
-    fontSize: 12,
-    marginTop: -10,
-  },
-  commitButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: Palette.ink,
-    borderRadius: 999,
-    height: 56,
-    marginTop: 4,
-  },
-  commitButtonDisabled: {
-    opacity: 0.45,
-  },
-  commitButtonText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  pressed: {
-    opacity: 0.75,
-  },
+  container: { gap: 14, paddingBottom: 24 },
+  guideDesc: { color: Palette.textSecondary, fontSize: 12.5, lineHeight: 18 },
+  columnsLabel: { color: Palette.textMuted, fontSize: 11, fontWeight: '700' },
+  columnsMono: { color: Palette.ink, fontFamily: Platform.select({ ios: 'Menlo', default: 'monospace' }), fontSize: 11.5, lineHeight: 17 },
+  buttonRow: { flexDirection: 'row', gap: 8 },
+  garis: { backgroundColor: Palette.border, height: 1 },
+  petunjuk: { color: Palette.textMuted, fontSize: 12.5, lineHeight: 18, paddingHorizontal: 4, textAlign: 'center' },
+  resetLink: { color: Palette.primary, fontSize: 13, fontWeight: '700' },
+  fileCaption: { color: Palette.textMuted, fontSize: 12, marginTop: -8 },
 });

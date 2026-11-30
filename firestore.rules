@@ -8,6 +8,8 @@
 // 5. Koleksi attendances & fines & payments: proteksi zero-trust; Aslab dilarang menulis attendances/fines/payments;
 //    pembatalan denda pending->cancelled oleh staf lab saat izin diterima tetap diizinkan (SRS4-05 PIC B).
 // 6. Koleksi notifications: soft-delete per-user via hiddenFor (SRS4-04 PIC B) + dukungan notif tagihan mandiri.
+// 7. Matkul & Kelas (PIC B): classes dikelola aslab; sesi bertautan kelasId boleh dikelola semua
+//    asprak pengampu kelas itu (pengelolaSesi), termasuk membaca/memperbarui kode sesinya.
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -49,6 +51,19 @@ service cloud.firestore {
 
     function isPeserta(data) {
       return signedIn() && (request.auth.uid in data.pesertaIds);
+    }
+
+    // Matkul & Kelas (PIC B): uid termasuk asprak pengampu kelas ini.
+    function pengampuKelas(kelasId) {
+      return kelasId is string
+        && exists(/databases/$(database)/documents/classes/$(kelasId))
+        && request.auth.uid in get(/databases/$(database)/documents/classes/$(kelasId)).data.asprakIds;
+    }
+
+    // Boleh mengelola sesi: pembuatnya, atau asprak pengampu kelas sesi itu (lewat kelasId).
+    function pengelolaSesi(data) {
+      return data.asistenId == request.auth.uid
+        || ('kelasId' in data && pengampuKelas(data.kelasId));
     }
 
     // SRS4-04: perbedaan isi array lama dan baru hanya boleh uid pengguna yang sedang login.
@@ -139,9 +154,15 @@ service cloud.firestore {
     // =========================================================
     // 3. Koleksi Classes
     // =========================================================
+    // Matkul & Kelas (PIC B): kelas praktikum dikelola aslab; staf lab membaca untuk form sesi.
     match /classes/{classId} {
-      allow read: if isAsisten() || isPeserta(resource.data);
-      allow create, update, delete: if isAslab() || isAsprak();
+      allow read: if isAsisten();
+      allow create, update: if isAslab()
+        && request.resource.data.praktikum is string
+        && request.resource.data.praktikum.size() > 0
+        && request.resource.data.kelasLab is string
+        && request.resource.data.asprakIds is list;
+      allow delete: if isAslab();
     }
 
     // =========================================================
@@ -154,12 +175,18 @@ service cloud.firestore {
       // Staf lab membuat sesi untuk dirinya sendiri.
       allow create: if isAsisten()
         && request.resource.data.asistenId == request.auth.uid
-        && request.resource.data.asistenNama is string;
+        && request.resource.data.asistenNama is string
+        // Matkul & Kelas: aslab bebas; asprak wajib menautkan kelas yang dia ampu.
+        && (isAslab()
+            || ('kelasId' in request.resource.data
+                && pengampuKelas(request.resource.data.kelasId)));
 
       allow update: if (
-        // (a) Pembuat sesi mengelola jadwal & transisi maju status sesi (belum_dibuka -> dibuka -> ditutup)
+        // (a) Pembuat sesi atau asprak pengampu kelasnya (Matkul & Kelas) mengelola jadwal &
+        //     transisi maju status sesi (belum_dibuka -> dibuka -> ditutup). Pembuat tidak berubah.
         (isAsisten()
-          && resource.data.asistenId == request.auth.uid
+          && pengelolaSesi(resource.data)
+          && request.resource.data.asistenId == resource.data.asistenId
           && (
             request.resource.data.status == resource.data.status
             || (resource.data.status == 'belum_dibuka' && request.resource.data.status == 'dibuka')
@@ -181,7 +208,8 @@ service cloud.firestore {
     // =========================================================
     match /sessionCodes/{sessionId} {
       allow read: if isAsisten()
-        && (resource == null || resource.data.asistenId == request.auth.uid || isAslab());
+        && (resource == null || resource.data.asistenId == request.auth.uid || isAslab()
+            || pengelolaSesi(get(/databases/$(database)/documents/sessions/$(sessionId)).data));
 
       allow create: if isAsisten()
         && request.resource.data.asistenId == request.auth.uid
@@ -189,7 +217,8 @@ service cloud.firestore {
         && request.resource.data.kode.size() == 6;
 
       allow update: if isAsisten()
-        && resource.data.asistenId == request.auth.uid
+        && (resource.data.asistenId == request.auth.uid
+            || pengelolaSesi(get(/databases/$(database)/documents/sessions/$(sessionId)).data))
         && request.resource.data.asistenId == request.auth.uid;
 
       allow delete: if (isAsisten() && resource.data.asistenId == request.auth.uid) || isAslab();

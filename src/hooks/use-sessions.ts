@@ -11,10 +11,12 @@ import {
 import { useEffect, useState } from 'react';
 
 import { useCurrentUser } from '@/context/auth-context';
+import { useKelasPraktikum } from '@/hooks/use-kelas';
 import { db, COLLECTIONS } from '@/services/firebase';
 import type { Attendance, Coordinates, Session } from '@/types';
 import { waktuIsoAtauSekarang } from '@/utils/waktu';
 import { isStafLab } from '@/types';
+import { kelasDiampu, sesiMilik } from '@/utils/kelas-praktikum';
 
 type SessionsState = {
   userId: string | null;
@@ -49,9 +51,11 @@ export function useSessions() {
     const isAsisten = isStafLab(currentUser.role);
     const sessionsCol = collection(db, COLLECTIONS.sessions);
 
-    // Asisten membaca sesi bimbingannya; Praktikan hanya membaca sesi yang memuat ID-nya di pesertaIds
+    // Staf lab membaca semua sesi lalu disaring di bawah: sesi buatannya sendiri ditambah sesi
+    // kelas yang dia ampu (Matkul & Kelas, boleh lebih dari satu asprak per kelas).
+    // Praktikan hanya membaca sesi yang memuat ID-nya di pesertaIds.
     const q = isAsisten
-      ? query(sessionsCol, where('asistenId', '==', currentUser.id))
+      ? query(sessionsCol)
       : query(sessionsCol, where('pesertaIds', 'array-contains', currentUser.id));
 
     const unsubscribeSessions = onSnapshot(
@@ -152,8 +156,14 @@ export function useSessions() {
 
   // Nilai yang ditampilkan hanya milik user aktif, supaya tidak ada data basi saat ganti akun.
   const isSynced = currentUser !== null && sessionState.userId === currentUser.id;
-  const sessions = isSynced ? sessionState.sessions : [];
-  const loading = currentUser === null ? false : isSynced ? sessionState.loading : true;
+  const { kelas, siap: kelasSiap } = useKelasPraktikum();
+  const kelasIdSaya = new Set(currentUser ? kelasDiampu(kelas, currentUser.id).map((k) => k.id) : []);
+  const sessions = !isSynced
+    ? []
+    : currentUser && isStafLab(currentUser.role)
+      ? sessionState.sessions.filter((s) => sesiMilik(s, currentUser.id, kelasIdSaya))
+      : sessionState.sessions;
+  const loading = currentUser === null ? false : isSynced ? sessionState.loading || !kelasSiap : true;
   const error = isSynced ? sessionState.error : null;
   const attendances =
     currentUser !== null && attendanceState.userId === currentUser.id
