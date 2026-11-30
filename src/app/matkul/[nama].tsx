@@ -1,17 +1,19 @@
 // Matkul & Kelas (PIC B — Annis): kelas-kelas satu mata praktikum.
-// Kartu judul bergradasi (sama dengan Tambah Matkul), lalu ubin tebal per kelas: kotak kode kelas,
-// lab bawaan, dan asprak pengampu. Ketuk kelas → lembar atur lab dan asprak. Tombol pensil: ganti
-// nama / hapus matkul. Tombol tebal di bawah: buka kelas baru.
+// Tata letak sama dengan Catatan Kehadiran: kartu ringkasan berilustrasi dengan kotak angka filter
+// (Lengkap · Perlu diatur), lalu baris kartu per kelas dengan label status. Ketuk kelas → lembar
+// atur lab dan asprak. Tombol pensil: ganti nama / hapus matkul. Tombol tebal: buka kelas baru.
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { IlustrasiPapanKlip } from '@/components/ilustrasi';
+import { KotakTebal } from '@/components/kotak-tebal';
 import { LembarKelas, LembarKelasBaru, LembarUbahMatkul } from '@/components/matkul/lembar-matkul';
 import { TombolTebal } from '@/components/matkul/popup-konfirmasi';
 import { useToast } from '@/components/toast';
-import { EmptyNote, RoundButton, Screen, SectionTitle, shadow, TopBar } from '@/components/ui';
+import { FilterKotak } from '@/components/pil-filter';
+import { EmptyNote, GlassCard, RoundButton, Screen, SectionTitle, TopBar } from '@/components/ui';
 import { Palette } from '@/constants/theme';
 import { useCurrentUser } from '@/context/auth-context';
 import { bukaKelas, hapusMatkul, simpanKelas, tutupKelas, ubahNamaMatkul, useKelasPraktikum } from '@/hooks/use-kelas';
@@ -42,6 +44,7 @@ export default function MatkulDetailScreen() {
   const [ubahMatkul, setUbahMatkul] = useState(false);
   const [kelasBaru, setKelasBaru] = useState(false);
   const [disorot, setDisorot] = useState<string | null>(null);
+  const [filter, setFilter] = useState<'lengkap' | 'perlu' | null>(null);
 
   const namaLab = (id?: string | null) => labs.find((l) => l.id === id)?.namaLab ?? 'Lab belum diatur';
   const namaAsprak = (id: string) => asprakList.find((a) => a.id === id)?.nama ?? 'Asprak';
@@ -63,6 +66,12 @@ export default function MatkulDetailScreen() {
     );
   }
 
+  const jumlahLab = new Set(matkul.kelas.map((k) => k.labId).filter(Boolean)).size;
+  const jumlahAsprak = new Set(matkul.kelas.flatMap((k) => k.asprakIds)).size;
+  const kelasPerlu = matkul.kelas.filter((k) => k.asprakIds.length === 0);
+  const kelasLengkap = matkul.kelas.filter((k) => k.asprakIds.length > 0);
+  const kelasTampil = filter === 'perlu' ? kelasPerlu : filter === 'lengkap' ? kelasLengkap : matkul.kelas;
+
   async function jalankan(aksi: () => Promise<void>, sukses: string, judul: string) {
     try {
       await aksi();
@@ -78,31 +87,40 @@ export default function MatkulDetailScreen() {
     <Screen
       withTabBar={false}
       header={<TopBar title={matkul.nama} back fallback="/matkul" right={<RoundButton icon="create-outline" onPress={() => setUbahMatkul(true)} />} />}>
-      {(() => {
-        const jumlahLab = new Set(matkul.kelas.map((k) => k.labId).filter(Boolean)).size;
-        const jumlahAsprak = new Set(matkul.kelas.flatMap((k) => k.asprakIds)).size;
-        const tanpaAsprak = matkul.kelas.filter((k) => k.asprakIds.length === 0).length;
-        return (
-          <View style={[styles.feat, styles.featGradien]}>
-            <View style={{ flex: 1, gap: 6 }}>
-              <Text style={styles.featJudul}>{matkul.nama}</Text>
-              <Text style={styles.featSub}>
-                {matkul.kelas.length} kelas · {jumlahLab} lab · {jumlahAsprak} asprak
-              </Text>
-              {tanpaAsprak > 0 ? (
-                <Text style={styles.featPeringatan}>{tanpaAsprak} kelas belum punya asprak</Text>
-              ) : null}
-            </View>
-            <IlustrasiPapanKlip lebar={92} />
+      {/* Ringkasan, sama dengan kartu Ringkasan Kehadiran di Catatan. */}
+      <GlassCard style={[styles.ringkasan, styles.ringkasanGradien]}>
+        <View style={styles.ringkasanAtas}>
+          <View style={{ flex: 1, gap: 4 }}>
+            <Text style={styles.ringkasanJudul}>{matkul.nama}</Text>
+            <Text style={styles.ringkasanSub}>
+              {matkul.kelas.length} kelas · {jumlahLab} lab · {jumlahAsprak} asprak
+            </Text>
           </View>
-        );
-      })()}
+          <IlustrasiPapanKlip lebar={84} />
+        </View>
+        <FilterKotak
+          opsi={[
+            { value: 'lengkap', label: 'Lengkap', jumlah: kelasLengkap.length, warna: Palette.primary },
+            { value: 'perlu', label: 'Perlu diatur', jumlah: kelasPerlu.length, warna: Palette.ink },
+          ]}
+          nilai={filter}
+          onPilih={setFilter}
+          bisaKosong
+        />
+      </GlassCard>
 
-      <SectionTitle title="Kelas" />
-      <Text style={styles.petunjuk}>Ketuk kelas untuk mengatur lab bawaan dan asprak pengampu.</Text>
-
+      <SectionTitle
+        title={filter === 'perlu' ? 'Kelas perlu diatur' : filter === 'lengkap' ? 'Kelas lengkap' : 'Kelas'}
+        right={
+          filter ? (
+            <Pressable onPress={() => setFilter(null)} hitSlop={8} accessibilityRole="button" style={styles.reset}>
+              <Text style={styles.resetTeks}>Tampilkan semua</Text>
+            </Pressable>
+          ) : undefined
+        }
+      />
       <View style={{ gap: 10 }}>
-        {matkul.kelas.map((k) => {
+        {kelasTampil.map((k) => {
           const kosong = k.asprakIds.length === 0;
           return (
             <Pressable
@@ -110,19 +128,20 @@ export default function MatkulDetailScreen() {
               onPress={() => setKelasDipilihId(k.id)}
               accessibilityRole="button"
               accessibilityLabel={`Kelas ${k.kelasLab}, ${namaLab(k.labId)}`}
-              style={({ pressed }) => [styles.ubin, disorot === k.id && styles.ubinSorot, pressed && styles.ubinDitekan]}>
-              <View style={[styles.kode, kosong && styles.kodeKosong]}>
-                <Text style={[styles.kodeTeks, kosong && styles.kodeTeksKosong]}>{k.kelasLab}</Text>
-              </View>
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text style={styles.judul} numberOfLines={1}>
-                  {namaLab(k.labId)}
-                </Text>
-                <Text style={[styles.sub, kosong && styles.subKosong]} numberOfLines={1}>
-                  {kosong ? 'Belum ada asprak · atur sekarang' : k.asprakIds.map(namaAsprak).join(', ')}
-                </Text>
-              </View>
-              <Ionicons name="chevron-forward" size={18} color={Palette.textMuted} />
+              style={({ pressed }) => pressed && styles.ditekan}>
+              <GlassCard style={[styles.baris, disorot === k.id && styles.barisSorot]}>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={styles.barisJudul} numberOfLines={1}>
+                    Kelas {k.kelasLab}
+                  </Text>
+                  <Text style={styles.barisSub} numberOfLines={1}>
+                    {namaLab(k.labId)}
+                    {kosong ? '' : ` · ${k.asprakIds.map(namaAsprak).join(', ')}`}
+                  </Text>
+                </View>
+                {kosong ? <KotakTebal label="Belum ada asprak" nada="magenta" /> : null}
+                <Ionicons name="chevron-forward" size={16} color={Palette.textMuted} />
+              </GlassCard>
             </Pressable>
           );
         })}
@@ -196,58 +215,21 @@ export default function MatkulDetailScreen() {
   );
 }
 
-const GARIS_UBIN = '#E2DCEB';
-
 const styles = StyleSheet.create({
-  feat: {
-    alignItems: 'flex-end',
-    borderColor: 'rgba(255, 255, 255, 0.95)',
-    borderRadius: 28,
-    borderWidth: 1,
-    boxShadow: shadow,
-    flexDirection: 'row',
-    gap: 4,
-    paddingBottom: 16,
-    paddingLeft: 18,
-    paddingRight: 8,
-    paddingTop: 16,
-  },
-  featGradien: {
+  ditekan: { opacity: 0.85, transform: [{ scale: 0.98 }] },
+  ringkasan: { gap: 12 },
+  ringkasanGradien: {
     experimental_backgroundImage:
       'linear-gradient(135deg, rgba(255, 255, 255, 0.88) 0%, rgba(244, 207, 239, 0.8) 100%)',
   } as object,
-  featJudul: { color: Palette.text, fontSize: 21, fontWeight: '700' },
-  featSub: { color: Palette.textSecondary, fontSize: 12.5 },
-  featPeringatan: { color: '#A8129A', fontSize: 12.5, fontWeight: '700' },
-  petunjuk: { color: Palette.textMuted, fontSize: 12, marginTop: -8 },
-  // Ubin tebal berbibir (bisa ditekan), sama dengan ubin asprak di lembar kelas.
-  ubin: {
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    borderColor: GARIS_UBIN,
-    borderRadius: 20,
-    borderWidth: 2,
-    boxShadow: `0 3px 0 ${GARIS_UBIN}`,
-    flexDirection: 'row',
-    gap: 12,
-    marginBottom: 3,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-  },
-  ubinSorot: { borderColor: Palette.primary, boxShadow: `0 3px 0 ${Palette.primary}` },
-  ubinDitekan: { boxShadow: 'none', transform: [{ translateY: 3 }] },
-  kode: {
-    alignItems: 'center',
-    backgroundColor: Palette.ink,
-    borderRadius: 14,
-    height: 46,
-    justifyContent: 'center',
-    width: 46,
-  },
-  kodeKosong: { backgroundColor: '#F3EFF8', borderColor: GARIS_UBIN, borderWidth: 2 },
-  kodeTeks: { color: '#FFFFFF', fontSize: 15, fontWeight: '800' },
-  kodeTeksKosong: { color: Palette.textSecondary },
-  judul: { color: Palette.text, fontSize: 14.5, fontWeight: '700' },
-  sub: { color: Palette.textSecondary, fontSize: 12 },
-  subKosong: { color: '#A8129A', fontWeight: '600' },
+  ringkasanAtas: { alignItems: 'center', flexDirection: 'row', gap: 8, marginRight: -6 },
+  ringkasanJudul: { color: Palette.text, fontSize: 16, fontWeight: '700' },
+  ringkasanSub: { color: Palette.textSecondary, fontSize: 12, lineHeight: 17 },
+  reset: { backgroundColor: Palette.lavender, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
+  resetTeks: { color: Palette.text, fontSize: 12, fontWeight: '700' },
+  baris: { alignItems: 'center', flexDirection: 'row', gap: 10 },
+  // Kelas yang baru disimpan: garis magenta sebagai penanda.
+  barisSorot: { borderColor: Palette.primary, borderWidth: 1.5 },
+  barisJudul: { color: Palette.text, fontSize: 15, fontWeight: '600' },
+  barisSub: { color: Palette.textMuted, fontSize: 12 },
 });
