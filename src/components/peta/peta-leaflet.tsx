@@ -50,24 +50,13 @@ const PUSAT_AWAL: [number, number] = [-7.0486, 110.4411];
 
 // Tile Esri World Street Map (tanpa kunci). CARTO kini mewajibkan API key dan server
 // OpenStreetMap memblokir aplikasi, jadi keduanya tidak dipakai.
-// Dua lapisan dari tile yang sama:
-// 1. Dasar: dibuat abu, kontras dinaikkan di sekitar nada terang sehingga jalan tetap putih
-//    sedangkan blok di antara jalan sedikit lebih gelap, lalu diberi warna lavender yang
-//    mendekati #ECE8F1 (warna latar peta di mockup). Bagian "invert → brightness(2.5) →
-//    brightness(0.4) → invert" memberi batas bawah kecerahan (~0.6), supaya jalan besar yang
-//    aslinya oranye/kuning tampil ungu keabu-abuan, bukan garis hitam, saat peta di-zoom jauh.
-//    Efek sampingnya tulisan ikut pudar.
-// 2. Label: tile hitam-putih berkontras tinggi dengan mix-blend-mode multiply. Bagian putih jadi
-//    "tembus", jadi yang tersisa hanya tulisan nama jalan berwarna gelap di atas lapisan dasar.
-//    Hanya tampil mulai zoom 17: di zoom lebih jauh, tulisan Esri sama gelapnya dengan garis
-//    tepi jalan, sehingga filter ikut menghitamkan jaringan jalan dan menabrak tulisan.
+// Tile ditampilkan apa adanya (warna asli Esri) supaya jalan, gedung, dan nama tempat terbaca
+// jelas; filter lavender lama dihapus (permintaan 30 Nov 2026).
 const TILE_URL =
   'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
 const GAYA = `
-  html, body { margin: 0; padding: 0; background: #ECE8F1; }
-  .leaflet-container { background: #ECE8F1; font-family: system-ui, sans-serif; }
-  .tile-dasar { filter: grayscale(1) brightness(0.6) contrast(4) brightness(1.14) invert(1) brightness(2.5) brightness(0.4) invert(1) sepia(0.2) hue-rotate(218deg) saturate(1); }
-  .tile-label { filter: grayscale(1) contrast(3); mix-blend-mode: multiply; }
+  html, body { margin: 0; padding: 0; background: #F2EFE9; }
+  .leaflet-container { background: #F2EFE9; font-family: system-ui, sans-serif; }
   .leaflet-control-attribution { font-size: 9px; background: rgba(255,255,255,0.7) !important; }
   .pin-hadirku { background: none; border: none; }
 `;
@@ -151,16 +140,9 @@ export default function PetaLeaflet({
     // Esri belum punya tile detail di atas zoom 17 untuk area kampus ("Map data not yet
     // available"), jadi zoom lebih dekat memakai tile zoom 17 yang diperbesar.
     const tile = L.tileLayer(TILE_URL, {
-      className: 'tile-dasar',
       maxZoom: 19,
       maxNativeZoom: 17,
       attribution: 'Tiles &copy; Esri',
-    }).addTo(peta);
-    L.tileLayer(TILE_URL, {
-      className: 'tile-label',
-      minZoom: 17,
-      maxZoom: 19,
-      maxNativeZoom: 17,
     }).addTo(peta);
     lapisanRef.current = L.layerGroup().addTo(peta);
     petaRef.current = peta;

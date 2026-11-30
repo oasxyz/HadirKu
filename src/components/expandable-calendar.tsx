@@ -395,9 +395,8 @@ export function ExpandableCalendar({
             onPress={handleJumpToday}
             accessibilityRole="button"
             accessibilityLabel="Kembali ke hari ini"
-            style={styles.todayChip}>
-            <Ionicons name="today-outline" size={13} color={Palette.primary} />
-            <Text style={styles.todayChipText}>Ke Hari Ini</Text>
+            style={({ pressed }) => [styles.todayChip, pressed && styles.todayChipDitekan]}>
+            <Text style={styles.todayChipText}>Ke hari ini</Text>
           </Pressable>
         )}
 
@@ -632,20 +631,25 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
   },
+  // Gaya ubin tebal (sama dengan kotak status di kotak-tebal.tsx), bisa ditekan.
   todayChip: {
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    borderColor: Palette.border,
-    borderRadius: 999,
-    borderWidth: 1,
-    flexDirection: 'row',
-    gap: 5,
+    backgroundColor: '#FDE8FA',
+    borderColor: '#F4BDEC',
+    borderRadius: 9,
+    borderWidth: 1.5,
+    boxShadow: '0 2px 0 #F4BDEC',
     height: 26,
+    justifyContent: 'center',
     paddingHorizontal: 10,
   },
+  todayChipDitekan: {
+    boxShadow: 'none',
+    transform: [{ translateY: 2 }],
+  },
   todayChipText: {
-    color: Palette.primary,
-    fontSize: 11,
+    color: '#A8129A',
+    fontSize: 12,
     fontWeight: '700',
   },
   expandToggleBtn: {
