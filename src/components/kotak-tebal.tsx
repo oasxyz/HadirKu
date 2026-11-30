@@ -1,7 +1,7 @@
 // Label status (PIC B — Annis, 30 Nov 2026): satu gaya untuk semua status & label kecil di aplikasi —
 // status sesi, status kehadiran, kategori izin, status pengajuan, dan Badge umum.
 // Aturan tampilan: yang berbibir (ubin tebal) bisa ditekan, yang datar hanya keterangan. Karena label
-// ini tidak bisa ditekan, bentuknya DATAR: latar lembut + teks senada, tanpa garis tepi dan bibir.
+// ini tidak bisa ditekan, bentuknya DATAR: kotak berwarna penuh + teks putih, tanpa garis tepi dan bibir.
 // Kotak yang bisa ditekan (filter angka) memakai KOTAK_FILTER_TEBAL di bawah.
 // Warna mengikuti palet tim (magenta, lilac, lavender, hitam, abu, putih).
 import { StyleSheet, Text, View } from 'react-native';
@@ -10,13 +10,15 @@ import { Palette } from '@/constants/theme';
 
 export type NadaKotak = 'abu' | 'magenta' | 'magentaPekat' | 'lilac' | 'lavender' | 'hitam' | 'putih';
 
+// Warna penuh + teks putih seperti label sebelum 30 Nov, sedikit dilunakkan supaya tidak terlalu
+// pekat. Lilac & lavender tetap berlatar muda dengan teks gelap (seperti semula: Sakit, Izin, info).
 const GAYA: Record<NadaKotak, { latar: string; teks: string; tepi: string; bibir: string }> = {
-  abu: { latar: '#F3EFF8', teks: Palette.textSecondary, tepi: '#E2DAEC', bibir: '#E2DAEC' },
-  magenta: { latar: '#FDE8FA', teks: '#A8129A', tepi: '#F4BDEC', bibir: '#F4BDEC' },
-  magentaPekat: { latar: Palette.primary, teks: '#FFFFFF', tepi: Palette.primary, bibir: '#A8129A' },
-  lilac: { latar: '#FBE4F6', teks: '#8E1180', tepi: '#EFB9E6', bibir: '#EFB9E6' },
-  lavender: { latar: '#EEE8F6', teks: '#4A3A6B', tepi: '#D9CEE8', bibir: '#D9CEE8' },
-  hitam: { latar: Palette.ink, teks: '#FFFFFF', tepi: Palette.ink, bibir: '#000000' },
+  abu: { latar: '#B3ADC1', teks: '#FFFFFF', tepi: '#B3ADC1', bibir: '#B3ADC1' },
+  magenta: { latar: '#E640D7', teks: '#FFFFFF', tepi: '#E640D7', bibir: '#E640D7' },
+  magentaPekat: { latar: '#E640D7', teks: '#FFFFFF', tepi: '#E640D7', bibir: '#E640D7' },
+  lilac: { latar: Palette.lilac, teks: '#A3148F', tepi: Palette.lilac, bibir: Palette.lilac },
+  lavender: { latar: Palette.lavender, teks: Palette.ink, tepi: Palette.lavender, bibir: Palette.lavender },
+  hitam: { latar: '#2C2833', teks: '#FFFFFF', tepi: '#2C2833', bibir: '#2C2833' },
   putih: { latar: '#FFFFFF', teks: Palette.text, tepi: '#E2DAEC', bibir: '#E2DAEC' },
 };
 
