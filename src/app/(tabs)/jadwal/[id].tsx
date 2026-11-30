@@ -38,7 +38,7 @@ import { formatRentangJam, formatTanggalSingkat } from '@/utils/format';
 import { Logger } from '@/utils/logger';
 import { sesiSudahBerakhir } from '@/utils/sesi';
 import type { Session } from '@/types';
-import { isStafLab } from '@/types';
+import { isAslabLike, isStafLab } from '@/types';
 
 // Kotak status berteks putih, warnanya sama dengan kartu Sesi Terdekat di Beranda.
 const LABEL_STATUS: Record<Session['status'], string> = {
@@ -291,8 +291,11 @@ export default function SesiDetailScreen() {
         </GlassCard>
       ) : null}
 
-      {/* Tombol Hapus Sesi (Hanya Asisten) */}
-      {isAsisten ? (
+      {/* Tombol Hapus Sesi: hanya sesi yang belum dibuka, oleh pembuatnya atau aslab (sama dengan rules,
+          audit 30 Nov 2026). Sesi yang sudah berjalan menyimpan presensi & denda, jadi tidak dihapus. */}
+      {isAsisten &&
+      session.status === 'belum_dibuka' &&
+      (session.asistenId === currentUser?.id || isAslabLike(currentUser?.role)) ? (
         <Pressable
           onPress={() => setShowDeleteModal(true)}
           style={({ pressed }) => [styles.deleteBtn, pressed && { opacity: 0.7 }]}>
@@ -306,7 +309,7 @@ export default function SesiDetailScreen() {
         terbuka={showDeleteModal}
         jenis="hapus"
         judul="Hapus sesi ini?"
-        pesan={`Sesi ${session.praktikum} dihapus permanen beserta data kehadiran yang terkait.`}
+        pesan={`Sesi ${session.praktikum} dihapus permanen. Peserta tidak lagi melihat jadwal ini.`}
         labelYa="Hapus sesi"
         onYa={() => {
           setShowDeleteModal(false);

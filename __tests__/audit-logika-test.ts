@@ -21,7 +21,9 @@ import {
 jest.mock('expo-file-system', () => ({ File: jest.fn(), Paths: { document: '' } }));
 jest.mock('../backend-vercel/lib/firebase-admin', () => ({ adminDb: jest.fn() }));
 // eslint-disable-next-line import/first
-import { perluDendaAlpha, perluDiarsipkan } from '../backend-vercel/api/cleanup-sessions';
+import { perluDendaAlpha, perluDiarsipkan, perluDitutupOtomatis } from '../backend-vercel/api/cleanup-sessions';
+// eslint-disable-next-line import/first
+import { aksiPeserta, hariIniWib, placeholderCocok } from '../backend-vercel/lib/sinkron-murni';
 // eslint-disable-next-line import/first
 import { peranTur } from '@/utils/tur';
 
@@ -240,10 +242,18 @@ describe('Cron cleanup-sessions (WIB)', () => {
   it('negatif: sesi yang tidak pernah dibuka tidak didenda alpha', () => {
     expect(perluDendaAlpha({ ...s, status: 'belum_dibuka' }, ms('2026-12-02T10:00:00+07:00'))).toBe(false);
   });
-  // CELAH-07: cron mendenda alpha begitu jam selesai lewat, padahal presensi masih diterima
-  // sampai jam selesai + 15 menit. Praktikan yang presensi di menit itu bisa kena dua denda.
-  it.failing('CELAH: sesi dibuka 5 menit setelah jam selesai belum boleh didenda alpha', () => {
+  // CELAH-07 (diperbaiki 30 Nov 2026): denda alpha baru setelah jam selesai + 15 menit.
+  it('negatif: sesi dibuka 5 menit setelah jam selesai belum didenda alpha', () => {
     expect(perluDendaAlpha({ ...s, status: 'dibuka' }, ms('2026-12-01T10:05:00+07:00'))).toBe(false);
+  });
+  it('positif: tepat jam selesai + 15 menit sudah didenda alpha', () => {
+    expect(perluDendaAlpha({ ...s, status: 'dibuka' }, ms('2026-12-01T10:15:00+07:00'))).toBe(true);
+  });
+  // CELAH-06 (diperbaiki): cron menutup sesi yang lupa ditutup.
+  it('cron menutup sesi dibuka yang lewat jam selesai + 15, tidak menyentuh yang lain', () => {
+    expect(perluDitutupOtomatis({ ...s, status: 'dibuka' }, ms('2026-12-01T10:15:00+07:00'))).toBe(true);
+    expect(perluDitutupOtomatis({ ...s, status: 'dibuka' }, ms('2026-12-01T10:14:00+07:00'))).toBe(false);
+    expect(perluDitutupOtomatis({ ...s, status: 'belum_dibuka' }, ms('2026-12-02T10:00:00+07:00'))).toBe(false);
   });
 });
 
@@ -253,9 +263,10 @@ describe('Notifikasi & peran', () => {
     expect(tujuanNotifikasi({ type: 'tagihan_baru' })).toBe('/pembayaran');
     expect(tujuanNotifikasi({ type: 'aneh' })).toBe('/jadwal');
   });
-  // CELAH-13: SRS Sprint 4 Bab 2 poin 2 meminta notifikasi sesi_dibuka membuka /presensi/[id].
-  it.failing('CELAH: notifikasi sesi_dibuka langsung ke halaman presensi', () => {
-    expect(tujuanNotifikasi({ type: 'sesi_dibuka', sessionId: 's1' })).toBe('/presensi/s1');
+  // CELAH-13 (diperbaiki 30 Nov 2026): SRS Sprint 4 Bab 2 poin 2 — sesi_dibuka membuka halaman presensi.
+  it('positif: notifikasi sesi_dibuka langsung ke halaman presensi dengan kamera', () => {
+    expect(tujuanNotifikasi({ type: 'sesi_dibuka', sessionId: 's1' })).toBe('/presensi/s1?kamera=1');
+    expect(tujuanNotifikasi({ type: 'sesi_dibuka' })).toBe('/jadwal');
   });
   it('peran tur: asisten lama = asprak, tanpa peran = tidak ada tur', () => {
     expect(peranTur('asisten')).toBe('asprak');
@@ -265,5 +276,33 @@ describe('Notifikasi & peran', () => {
   it('kode kelas: teks lama dikenali, kelas di luar A1–F2 ditolak', () => {
     expect(kodeKelasDari('kelas a1')).toBe('A1');
     expect(kodeKelasDari('G1')).toBeNull();
+  });
+});
+
+describe('Sinkron akun (endpoint /api/sinkron-akun)', () => {
+  const akun = { uid: 'uidAsli', nim: '24060121', email: 'nissa@univ.ac.id' };
+  it('positif: placeholder bulk dengan NIM & email sama disambung', () => {
+    expect(placeholderCocok('asprak-24060121', { nim: '24060121', email: 'Nissa@Univ.ac.id' }, akun)).toBe(true);
+  });
+  it('negatif: NIM sama tetapi email beda tidak disambung (cegah mengaku-ngaku NIM)', () => {
+    expect(placeholderCocok('asprak-24060121', { nim: '24060121', email: 'orang@lain.id' }, akun)).toBe(false);
+  });
+  it('negatif: akun asli lain (bukan ID bulk) dan akun sendiri tidak disentuh', () => {
+    expect(placeholderCocok('uidLain', { nim: '24060121', email: 'nissa@univ.ac.id' }, akun)).toBe(false);
+    expect(placeholderCocok('uidAsli', { nim: '24060121', email: 'nissa@univ.ac.id' }, akun)).toBe(false);
+  });
+  it('peserta: masuk ke sesi kelas baru, keluar dari sesi kelas lama, sesi lain tidak disentuh', () => {
+    expect(aksiPeserta({ kelasLab: 'B1', pesertaIds: [] }, 'u', 'A1', 'B1')).toBe('tambah');
+    expect(aksiPeserta({ kelasLab: 'A1', pesertaIds: ['u'] }, 'u', 'A1', 'B1')).toBe('keluarkan');
+    expect(aksiPeserta({ kelasLab: 'C1', pesertaIds: ['u'] }, 'u', 'A1', 'B1')).toBeNull();
+    expect(aksiPeserta({ kelasLab: 'Kelas b1', pesertaIds: ['u'] }, 'u', 'A1', 'B1')).toBeNull();
+  });
+  it('akun baru (belum pernah disinkron) hanya ditambahkan, tidak dikeluarkan dari mana pun', () => {
+    expect(aksiPeserta({ kelasLab: 'B1', pesertaIds: [] }, 'u', null, 'B1')).toBe('tambah');
+    expect(aksiPeserta({ kelasLab: 'A1', pesertaIds: ['u'] }, 'u', null, 'B1')).toBeNull();
+  });
+  it('hari ini dihitung dalam WIB', () => {
+    expect(hariIniWib(Date.parse('2026-11-30T17:30:00Z'))).toBe('2026-12-01');
+    expect(hariIniWib(Date.parse('2026-11-30T16:59:00Z'))).toBe('2026-11-30');
   });
 });

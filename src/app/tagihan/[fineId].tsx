@@ -211,7 +211,7 @@ export default function DetailTagihanScreen() {
         }
       } catch (err: unknown) {
         const message = getPaymentErrorMessage(err);
-        Logger.error('FIRESTORE', 'DETAIL_TAGIHAN_REFRESH', err, { fineId: fine.id });
+        Logger.error('PAY', 'DETAIL_TAGIHAN_REFRESH', err, { fineId: fine.id });
         if (!silent) {
           setActionError(message);
           tampilkanToast(message, 'error', 'Gagal memperbarui status');
@@ -237,7 +237,7 @@ export default function DetailTagihanScreen() {
       void handleRefreshStatus(true);
     } catch (err: unknown) {
       const message = getPaymentErrorMessage(err);
-      Logger.error('FIRESTORE', 'DETAIL_TAGIHAN_BAYAR', err, { fineId: fine.id });
+      Logger.error('PAY', 'DETAIL_TAGIHAN_BAYAR', err, { fineId: fine.id });
       setActionError(message);
       tampilkanToast(message, 'error', 'Pembayaran gagal');
     } finally {
@@ -464,6 +464,8 @@ export default function DetailTagihanScreen() {
             </View>
             {dendaBisaDibatalkan(fine.status) ? (
               <TombolTebal label="Batalkan denda" varian="teks" onPress={() => setBukaBatal(true)} />
+            ) : fine.status === 'processing' ? (
+              <Text style={styles.staffNoteText}>Praktikan sedang membayar, denda belum bisa dibatalkan.</Text>
             ) : null}
           </View>
         ) : null}

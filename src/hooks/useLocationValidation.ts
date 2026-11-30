@@ -44,6 +44,11 @@ export interface LocationValidationState {
   simulateAtLab: () => void;
 }
 
+/** Umur maksimum posisi GPS tersimpan yang boleh dipakai untuk presensi. */
+const UMUR_POSISI_MAKS_MS = 60_000;
+/** Akurasi minimum posisi GPS tersimpan (meter). */
+const AKURASI_POSISI_MAKS_M = 100;
+
 /**
  * Hitung jarak Haversine antara dua koordinat dalam meter.
  * Rumus: 2R * arcsin(sqrt(sin²(Δφ/2) + cos φ₁ · cos φ₂ · sin²(Δλ/2)))
@@ -141,8 +146,10 @@ export function useLocationValidation(labId: string | null | undefined): Locatio
 
       setPermissionStatus('granted');
 
-      // 2c. Ambil posisi GPS (prioritas last known cache, fallback current position)
-      let position = await Location.getLastKnownPositionAsync().catch(() => null);
+      // 2c. Ambil posisi GPS. Posisi tersimpan hanya dipakai bila umurnya ≤ 1 menit dan akurasinya
+      //     ≤ 100 m (audit 30 Nov 2026): posisi lama bisa berasal dari saat praktikan masih di lab.
+      const opsiTersimpan = { maxAge: UMUR_POSISI_MAKS_MS, requiredAccuracy: AKURASI_POSISI_MAKS_M };
+      let position = await Location.getLastKnownPositionAsync(opsiTersimpan).catch(() => null);
 
       if (!position) {
         try {
@@ -153,8 +160,8 @@ export function useLocationValidation(labId: string | null | undefined): Locatio
             ),
           ]);
         } catch {
-          // Timeout saat pencarian sinyal baru, coba last known sekali lagi
-          position = await Location.getLastKnownPositionAsync().catch(() => null);
+          // Timeout saat pencarian sinyal baru, coba posisi tersimpan (tetap ≤ 1 menit) sekali lagi
+          position = await Location.getLastKnownPositionAsync(opsiTersimpan).catch(() => null);
         }
       }
 

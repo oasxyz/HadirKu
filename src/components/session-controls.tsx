@@ -509,6 +509,9 @@ function SessionFinesCard({
                     style={styles.batalBaris}>
                     <Text style={styles.batalTeks}>Batalkan denda</Text>
                   </Pressable>
+                ) : fine?.status === 'processing' ? (
+                  // Keputusan PM 30 Nov 2026: tidak bisa dibatalkan saat praktikan sedang membayar.
+                  <Text style={styles.batalTeksMati}>Sedang dibayar</Text>
                 ) : null}
               </View>
             );
@@ -750,6 +753,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   batalTeks: { color: Palette.text, fontSize: 12, fontWeight: '700' },
+  batalTeksMati: { alignSelf: 'flex-end', color: Palette.textMuted, fontSize: 12, fontWeight: '600' },
   fineRowMoney: {
     alignSelf: 'flex-end',
   },

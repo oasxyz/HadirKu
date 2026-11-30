@@ -163,10 +163,14 @@ export function jumlahHadir(attendances: Attendance[], sessionId: string): numbe
 
 export type KelompokDenda = 'lunas' | 'belum' | 'batal';
 
+/**
+ * Gagal & kedaluwarsa masih harus dibayar (praktikan bisa bayar ulang), jadi masuk "belum"
+ * (audit 30 Nov 2026). Hanya `cancelled` yang dihitung batal.
+ */
 export function kelompokDenda(status: FineStatus): KelompokDenda {
   if (status === 'paid') return 'lunas';
-  if (status === 'pending' || status === 'processing') return 'belum';
-  return 'batal';
+  if (status === 'cancelled') return 'batal';
+  return 'belum';
 }
 
 export type RingkasanDenda = {

@@ -30,6 +30,27 @@ export async function verifyIdToken(req: VercelRequest): Promise<string> {
   }
 }
 
+/** Seperti verifyIdToken, tetapi juga mengembalikan email token dan status verifikasinya. */
+export async function verifyIdTokenLengkap(
+  req: VercelRequest,
+): Promise<{ uid: string; email: string | null; emailTerverifikasi: boolean }> {
+  const header = req.headers.authorization ?? "";
+  const match = /^Bearer\s+(.+)$/i.exec(header);
+  if (!match) {
+    throw new AuthError("Authorization header kosong atau format salah.");
+  }
+  try {
+    const decoded = await adminAuth().verifyIdToken(match[1]);
+    return {
+      uid: decoded.uid,
+      email: typeof decoded.email === "string" ? decoded.email.toLowerCase() : null,
+      emailTerverifikasi: decoded.email_verified === true,
+    };
+  } catch (err) {
+    throw new AuthError("ID token tidak valid atau kadaluarsa: " + (err as Error).message);
+  }
+}
+
 /** CORS preflight + izinkan origin dari env. Dipanggil di awal setiap handler. */
 export function applyCors(req: VercelRequest, res: import("@vercel/node").VercelResponse): boolean {
   const origin = process.env.ALLOWED_ORIGIN ?? "*";

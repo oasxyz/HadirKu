@@ -114,11 +114,9 @@ export function PengajuanIzin() {
       (a) => a.sessionId === s.id && a.userId === currentUser.id,
     );
     if (sudahHadir) return false;
-    const sudahAdaAktif = myLeaves.some(
-      (lr) =>
-        lr.sessionId === s.id && (lr.status === 'menunggu' || lr.status === 'diterima'),
-    );
-    return !sudahAdaAktif;
+    // Satu sesi satu pengajuan: izin yang ditolak tidak bisa diajukan ulang (keputusan PM 30 Nov 2026).
+    const sudahPernahAjukan = myLeaves.some((lr) => lr.sessionId === s.id);
+    return !sudahPernahAjukan;
   });
 
   const resetForm = () => {
@@ -184,8 +182,12 @@ export function PengajuanIzin() {
     // Cek belum ada dokumen untuk composite ID ini (doc id = sessionId_uid)
     const compositeId = getCompositeId(selectedSessionId, currentUser.id);
     const existing = myLeaves.find((lr) => lr.id === compositeId);
-    if (existing && (existing.status === 'menunggu' || existing.status === 'diterima')) {
-      setErrorMsg('Anda sudah punya pengajuan aktif untuk sesi ini');
+    if (existing) {
+      setErrorMsg(
+        existing.status === 'ditolak'
+          ? 'Izin untuk sesi ini sudah ditolak dan tidak bisa diajukan ulang'
+          : 'Anda sudah punya pengajuan untuk sesi ini',
+      );
       return;
     }
 

@@ -153,7 +153,7 @@ async function postPaymentEndpoint(
     if (!response.ok) {
       const serverMessage = readString(data, 'error');
       const friendlyMessage = mapHttpErrorMessage(response.status, serverMessage);
-      Logger.warn('FIRESTORE', actionName, `HTTP ${response.status}`, {
+      Logger.warn('PAY', actionName, `HTTP ${response.status}`, {
         path,
         serverMessage,
       });
@@ -173,13 +173,13 @@ async function postPaymentEndpoint(
       (err as { name?: unknown }).name === 'AbortError';
 
     if (isAbortError) {
-      Logger.warn('FIRESTORE', actionName, 'Permintaan pembayaran timeout', { path });
+      Logger.warn('PAY', actionName, 'Permintaan pembayaran timeout', { path });
       throw new PaymentServiceError(
         'Koneksi ke server pembayaran melebihi batas waktu. Periksa internet Anda lalu coba lagi.',
       );
     }
 
-    Logger.error('FIRESTORE', actionName, err, { path });
+    Logger.error('PAY', actionName, err, { path });
     throw new PaymentServiceError(
       'Tidak dapat terhubung ke server pembayaran. Pastikan perangkat terhubung ke internet.',
     );
@@ -200,7 +200,7 @@ export async function createMidtransTransaction(
     throw new PaymentServiceError('ID tagihan tidak valid.', 400);
   }
 
-  Logger.info('FIRESTORE', 'PAY_CREATE_TRANSACTION', 'Membuat transaksi Midtrans', {
+  Logger.info('PAY', 'PAY_CREATE_TRANSACTION', 'Membuat transaksi Midtrans', {
     fineId: trimmedFineId,
   });
 
@@ -246,7 +246,7 @@ export async function refreshFineStatus(
     throw new PaymentServiceError('ID tagihan tidak valid.', 400);
   }
 
-  Logger.info('FIRESTORE', 'PAY_REFRESH_STATUS', 'Memperbarui status tagihan', {
+  Logger.info('PAY', 'PAY_REFRESH_STATUS', 'Memperbarui status tagihan', {
     fineId: trimmedFineId,
   });
 

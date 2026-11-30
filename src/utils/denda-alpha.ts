@@ -30,9 +30,13 @@ export function sesiBolehDendaAlpha(status: SessionStatus, pernahDibuka: boolean
   return status === 'ditutup' && pernahDibuka;
 }
 
-/** Status denda yang masih boleh dibatalkan asprak/aslab (belum lunas, belum dibatalkan). */
+/**
+ * Status denda yang masih boleh dibatalkan asprak/aslab (belum lunas, belum dibatalkan).
+ * Keputusan PM 30 Nov 2026: tidak saat `processing` (praktikan sedang membayar di Midtrans),
+ * supaya uang tidak masuk ke denda yang sudah dibatalkan.
+ */
 export function dendaBisaDibatalkan(status: FineStatus): boolean {
-  return status === 'pending' || status === 'processing' || status === 'failed' || status === 'expired';
+  return status === 'pending' || status === 'failed' || status === 'expired';
 }
 
 export const MIN_ALASAN_BATAL = 5;

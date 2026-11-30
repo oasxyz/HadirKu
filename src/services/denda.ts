@@ -6,7 +6,7 @@ import { COLLECTIONS, db, fineDocId, getCompositeId } from '@/services/firebase'
 import { kirimNotifikasi, pesanDendaAlpha, pesanTagihanDibatalkan } from '@/services/notifications';
 import type { Fine, Session } from '@/types';
 import { pesertaAlpha } from '@/utils/denda-alpha';
-import { buildSessionSnapshot, DEFAULT_DENDA_NOMINAL } from '@/utils/keterlambatan';
+import { bacaKonfigurasiDendaApp, buildSessionSnapshot, tentukanNominalDenda } from '@/utils/keterlambatan';
 import { Logger } from '@/utils/logger';
 
 /**
@@ -49,7 +49,15 @@ export async function buatDendaAlpha(
   });
   if (target.length === 0) return 0;
 
-  const nominal = nominalLab && nominalLab > 0 ? nominalLab : DEFAULT_DENDA_NOMINAL;
+  // Urutan nominal sama dengan denda telat: lab → appConfig.dendaDefault → Rp10.000 (audit 30 Nov 2026).
+  let configRaw: Record<string, unknown> | undefined;
+  try {
+    const config = await getDoc(doc(db, COLLECTIONS.appConfig, 'runtime'));
+    configRaw = config.exists() ? (config.data() as Record<string, unknown> | undefined) : undefined;
+  } catch (err) {
+    Logger.warn('FIRESTORE', 'BUAT_DENDA_ALPHA', 'appConfig tidak terbaca, pakai nominal bawaan', { error: String(err) });
+  }
+  const nominal = tentukanNominalDenda({ dendaPerKelambatan: nominalLab ?? undefined }, bacaKonfigurasiDendaApp(configRaw));
   const sekarang = new Date().toISOString();
   let dibuat = 0;
   for (const uid of target) {

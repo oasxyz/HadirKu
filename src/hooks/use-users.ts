@@ -169,15 +169,19 @@ export async function bulkSaveUsers<K extends 'praktikan' | 'asprak'>(
     );
   }
 
-  // Petakan NIM yang sudah ada di koleksi users agar rekonsiliasi tidak membuat dokumen ganda
+  // Petakan NIM + email yang sudah ada di koleksi users agar rekonsiliasi tidak membuat dokumen ganda.
+  // Audit 30 Nov 2026: dicocokkan lewat NIM **dan** email, supaya akun orang lain yang memakai NIM
+  // yang sama tidak ikut dinaikkan menjadi asprak. Kunci: `nim|email`.
   const existingUsersSnap = await getDocs(collection(db, COLLECTIONS.users));
+  const kunciAkun = (nim: string, email: unknown) =>
+    `${nim.trim()}|${typeof email === 'string' ? email.trim().toLowerCase() : ''}`;
   const docIdByNim = new Map<string, string>();
   const existingDataById = new Map<string, Record<string, unknown>>();
   existingUsersSnap.forEach((docSnap) => {
     const d = (docSnap.data() ?? {}) as Record<string, unknown>;
     existingDataById.set(docSnap.id, d);
     if (typeof d.nim === 'string' && d.nim.trim()) {
-      docIdByNim.set(d.nim.trim(), docSnap.id);
+      docIdByNim.set(kunciAkun(d.nim, d.email), docSnap.id);
     }
   });
 
@@ -192,7 +196,7 @@ export async function bulkSaveUsers<K extends 'praktikan' | 'asprak'>(
   for (const row of selectedRows) {
     if (kind === 'praktikan') {
       const p = row.payload as ParsedPraktikanPayload;
-      const targetId = docIdByNim.get(p.nim) ?? `praktikan-${p.nim}`;
+      const targetId = docIdByNim.get(kunciAkun(p.nim, p.email)) ?? `praktikan-${p.nim}`;
       const existing = existingDataById.get(targetId);
       const kelasKuliah = p.kelas.slice(0, 1);
 
@@ -216,7 +220,7 @@ export async function bulkSaveUsers<K extends 'praktikan' | 'asprak'>(
       kelasToAddedUids.set(p.kelas, list);
     } else {
       const p = row.payload as ParsedAsprakPayload;
-      const targetId = docIdByNim.get(p.nim) ?? `asprak-${p.nim}`;
+      const targetId = docIdByNim.get(kunciAkun(p.nim, p.email)) ?? `asprak-${p.nim}`;
       const existing = existingDataById.get(targetId);
       const prevLabIds = Array.isArray(existing?.labIds)
         ? (existing.labIds as unknown[]).filter((x): x is string => typeof x === 'string')

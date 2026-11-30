@@ -1,29 +1,21 @@
 import { Tabs } from 'expo-router';
-import { useEffect } from 'react';
 import { View } from 'react-native';
 
 import { FloatingTabBar } from '@/components/floating-tab-bar';
 import { TurProvider } from '@/components/tur/tur-context';
 import { TurOverlay } from '@/components/tur/tur-overlay';
 import { gradientStyle } from '@/components/screen-background';
-import { useCurrentUser } from '@/context/auth-context';
-import { seedDummyPraktikan200IfNeeded, seedInitialLabsIfNeeded } from '@/services/firebase';
 import { useBukaDariNotifikasi, useDaftarkanPushToken } from '@/services/notifications';
+import { useSinkronAkun } from '@/services/sinkron-akun';
 
 export default function TabsLayout() {
-  const currentUser = useCurrentUser();
   // SRS3-04: simpan token notifikasi perangkat begitu pengguna masuk ke aplikasi.
   useDaftarkanPushToken();
   // SRS4-04: ketuk notifikasi push → langsung ke halaman spesifiknya (deep link).
   useBukaDariNotifikasi();
-
-  useEffect(() => {
-    // Seeder hanya berjalan jika pengguna yang login adalah asisten
-    if (currentUser?.role === 'asisten') {
-      seedInitialLabsIfNeeded();
-      seedDummyPraktikan200IfNeeded();
-    }
-  }, [currentUser]);
+  // Audit 30 Nov 2026: sambung akun bulk import & sinkron peserta sesi sesuai kelas (backend).
+  // Seeder lama tidak lagi berjalan otomatis saat login (SRS 4 Bab 2 poin 1: dijalankan PM).
+  useSinkronAkun();
 
   // Tur Beranda (PIC B): overlay dipasang di atas Tabs supaya tombol tab bar juga bisa disorot.
   return (

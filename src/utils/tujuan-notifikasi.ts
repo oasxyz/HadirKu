@@ -35,6 +35,8 @@ export function tujuanNotifikasi(data: DataNotifikasi): string {
   const { type, sessionId, fineId } = data;
   switch (type) {
     case 'sesi_dibuka':
+      // SRS Sprint 4 Bab 2 poin 2 & 9: langsung ke halaman presensi, kamera terbuka sendiri.
+      return sessionId ? `/presensi/${sessionId}?kamera=1` : '/jadwal';
     case 'jadwal_berubah':
       return sessionId ? `/jadwal/${sessionId}` : '/jadwal';
     case 'izin_diterima':

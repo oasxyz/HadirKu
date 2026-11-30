@@ -1,4 +1,5 @@
-export type LogDomain = 'AUTH' | 'GEO' | 'MAP' | 'FCM' | 'FIRESTORE' | 'AI' | 'UI';
+// SRS Sprint 4 Bab 3.4: domain PAY (pembayaran) dan AI_SENTIMEN ditambahkan.
+export type LogDomain = 'AUTH' | 'GEO' | 'MAP' | 'FCM' | 'FIRESTORE' | 'AI' | 'AI_SENTIMEN' | 'PAY' | 'UI';
 
 function formatPrefix(domain: LogDomain, action: string): string {
   const timestamp = new Date().toISOString();

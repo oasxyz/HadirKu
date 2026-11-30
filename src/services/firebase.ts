@@ -170,7 +170,7 @@ export async function seedDummyPraktikan200IfNeeded(): Promise<number> {
     const existingSnap = await getDocs(usersCol);
 
     const existingSeedDocs = new Map<string, Record<string, unknown>>();
-    const pendingWrites: Array<{ docId: string; payload: Record<string, unknown> }> = [];
+    const pendingWrites: { docId: string; payload: Record<string, unknown> }[] = [];
 
     // 1. Bersihkan dokumen praktikan lama yang masih mengandung "(uji)" (mis. NIM 2406012499xxxx)
     let ujiIndex = 0;

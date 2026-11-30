@@ -1,10 +1,10 @@
 # Logika HadirKu — Sumber Kebenaran
 
-Dokumen ini merangkum **seluruh aturan bisnis yang benar-benar berjalan di kode** HadirKu per **30 November 2026** (akhir Sprint 4). Kalau ada beda antara dokumen ini dan SRS, dokumen ini menjelaskan *apa yang terjadi sekarang*; bagian [Celah](#20-celah-yang-ditemukan-perlu-diskusi) dan [Cakupan SRS](#21-cakupan-srs-sprint-14) menjelaskan *apa yang belum sesuai*.
+Dokumen ini merangkum **seluruh aturan bisnis yang benar-benar berjalan di kode** HadirKu per **30 November 2026** (akhir Sprint 4). Kalau ada beda antara dokumen ini dan SRS, dokumen ini menjelaskan *apa yang terjadi sekarang*; bagian [Celah](#20-celah-yang-ditemukan-dan-statusnya) dan [Cakupan SRS](#21-cakupan-srs-sprint-14) menjelaskan *apa yang belum sesuai*.
 
 - Disusun dari audit kode: `src/`, `firestore.rules`, `backend-vercel/`, dan SRS di `docs/`.
 - Diuji dengan 195 unit test Jest (45 di antaranya khusus audit: `__tests__/audit-logika-test.ts`) dan 107 kasus uji rules di Firestore Emulator. Lihat [Bab 19](#19-hasil-pengujian).
-- Empat celah merah (CELAH-01 s.d. 04) sudah diperbaiki pada 30 Nov 2026 setelah dibahas; sisanya masih menunggu diskusi.
+- Semua celah logic hasil audit (CELAH-01 s.d. 17) sudah ditutup pada 30 Nov 2026 setelah dibahas, kecuali dua batasan yang dicatat di [Bab 20](#20-celah-yang-ditemukan-dan-statusnya).
 - Hampir semua jam memakai **jam HP pengguna** (waktu lokal). Pengecualian: **jam presensi** memakai **jam server** dan dihitung rules dalam **WIB (UTC+7)**, dan cron di server juga memakai WIB.
 
 ## Daftar Isi
@@ -28,7 +28,7 @@ Dokumen ini merangkum **seluruh aturan bisnis yang benar-benar berjalan di kode*
 17. [Hak akses Firestore (rules)](#17-hak-akses-firestore-rules)
 18. [Backend Vercel & cron](#18-backend-vercel--cron)
 19. [Hasil pengujian](#19-hasil-pengujian)
-20. [Celah yang ditemukan (perlu diskusi)](#20-celah-yang-ditemukan-perlu-diskusi)
+20. [Celah yang ditemukan dan statusnya](#20-celah-yang-ditemukan-dan-statusnya)
 21. [Cakupan SRS Sprint 1–4](#21-cakupan-srs-sprint-14)
 
 ---
@@ -81,7 +81,7 @@ Dokumen ini merangkum **seluruh aturan bisnis yang benar-benar berjalan di kode*
 - Keputusan `diterima` atau `ditolak`. Bila diterima, `users.kelas` diganti dalam satu batch bersama status pengajuan.
 - Notifikasi `kelas_diterima` / `kelas_ditolak` dikirim ke praktikan.
 - Setelah diputuskan, praktikan boleh mengajukan lagi (dokumen ditimpa dengan status `menunggu`).
-- ⚠️ Peserta sesi mendatang **tidak** ikut disinkronkan pada jalur ini. Lihat [CELAH-10](#celah-10).
+- Peserta sesi mendatang disinkronkan otomatis oleh endpoint `/api/sinkron-akun` saat praktikan membuka aplikasi berikutnya (atau saat kelasnya berubah di aplikasi): keluar dari sesi `belum_dibuka` kelas lama mulai hari ini, masuk ke sesi kelas baru. Lihat [3.6](#36-sinkron-akun-otomatis).
 
 ### 3.3 Pindah langsung oleh aslab (Distribusi Praktikan)
 - Tanpa pengajuan dan tanpa persetujuan, langsung lewat konfirmasi pop up.
@@ -113,7 +113,21 @@ Dokumen ini merangkum **seluruh aturan bisnis yang benar-benar berjalan di kode*
 - Asprak hasil bulk mendapat `labIds` (digabung dengan yang lama) dan `aslabParentId` = uid aslab pengunggah.
 - Praktikan baru langsung dimasukkan ke `pesertaIds` sesi `belum_dibuka` kelasnya mulai hari ini.
 - Setiap import mencatat log di `bulkImports`.
-- ⚠️ Akun `praktikan-{nim}` **tidak pernah disambungkan** ke akun asli saat orangnya mendaftar. Lihat [CELAH-11](#celah-11).
+- Data yang sudah ada dicocokkan lewat **NIM dan email** (bukan NIM saja), supaya akun orang lain dengan NIM sama tidak ikut dinaikkan jadi asprak.
+- Akun `praktikan-{nim}` / `asprak-{nim}` disambungkan ke akun asli oleh [sinkron akun](#36-sinkron-akun-otomatis) saat orangnya masuk.
+
+### 3.6 Sinkron akun otomatis
+Endpoint backend `POST /api/sinkron-akun` (keputusan 30 Nov 2026) dipanggil aplikasi setiap praktikan atau asprak masuk, dan setiap kelas praktikan berubah. Aslab dilewati. Dua tugas, keduanya aman diulang:
+1. **Menyambung akun bulk import.** Dokumen `praktikan-{nim}`/`asprak-{nim}` dengan **NIM dan email yang sama** dengan akun yang masuk digabung ke akun asli:
+   - kelas, kelas kuliah, `labIds`, dan `aslabParentId` disalin bila akun asli belum punya;
+   - peran naik ke `asprak` **hanya bila email akun sudah terverifikasi**, yaitu masuk dengan **Google** memakai email yang sama dengan CSV;
+   - rujukan di sesi (peserta dan pengajar) serta kelas (pengampu) dipindah ke uid asli, lalu dokumen bulk dihapus.
+2. **Menyinkronkan peserta sesi mendatang** (`belum_dibuka`, mulai hari ini WIB) dengan `users.kelas`:
+   - `users.kelasTersinkron` mencatat kelas yang terakhir disinkronkan, dan hanya ditulis server;
+   - bila berbeda dari kelas sekarang, uid dikeluarkan dari sesi kelas lama dan dimasukkan ke sesi kelas baru;
+   - akun yang belum pernah disinkronkan hanya **ditambahkan**, tidak dikeluarkan dari sesi mana pun.
+
+Gagal (offline, server belum di-deploy) tidak mengganggu aplikasi; dicoba lagi saat dibuka ulang.
 
 ## 4. Laboratorium
 
@@ -126,7 +140,7 @@ Dokumen ini merangkum **seluruh aturan bisnis yang benar-benar berjalan di kode*
 | `subKelas` | Kelas A1–F2 yang boleh memakai lab ini |
 
 - **Tambah lab** hanya oleh aslab (bottom sheet), dan ID lab tidak boleh sudah ada.
-- **Ubah lab ditolak** bila sedang ada sesi `dibuka` di lab itu. Ini hanya dicek aplikasi, bukan rules ([CELAH-12](#celah-12)).
+- **Ubah lab ditolak** bila sedang ada sesi `dibuka` di lab itu. Ini dicek aplikasi saja, karena rules tidak bisa menjalankan query ([batasan B1](#20-celah-yang-ditemukan-dan-statusnya)).
 - **Hapus lab ditolak** bila ada sesi `dibuka` atau sesi `belum_dibuka` bertanggal hari ini atau setelahnya di lab itu.
 - Bulk import lab tidak boleh menimpa lab yang sedang punya sesi dibuka.
 
@@ -156,7 +170,7 @@ Dokumen ini merangkum **seluruh aturan bisnis yang benar-benar berjalan di kode*
 ### 5.3 Ubah & hapus
 - Mengubah tanggal, jam, atau lab mengirim notifikasi **`jadwal_berubah`** ke semua peserta.
 - Rules melarang mengganti pembuat sesi (`asistenId`).
-- **Hapus sesi**: tombolnya muncul untuk semua staf di semua status. Rules hanya mengizinkan **pembuat sesi atau aslab**. Lihat [CELAH-08](#celah-08).
+- **Hapus sesi** hanya untuk sesi **`belum_dibuka`**, oleh **pembuat sesi atau aslab** (aplikasi dan rules). Sesi yang sudah dibuka menyimpan presensi dan denda, jadi tidak bisa dihapus.
 
 ### 5.4 Siklus status
 
@@ -179,7 +193,7 @@ belum_dibuka ──Buka──▶ dibuka ──Tutup (manual/otomatis)──▶ d
 
 **Tutup sesi**
 - Asprak bisa menutup manual kapan saja.
-- Tutup otomatis terjadi tepat pada **jam selesai + 15 menit**, *selama layar detail sesi pengelola terbuka*. Kalau tidak ada yang membuka layar itu, status tetap `dibuka` di Firestore, tetapi aplikasi praktikan sudah menolak presensi setelah batas itu.
+- Tutup otomatis terjadi tepat pada **jam selesai + 15 menit** bila layar detail sesi pengelola terbuka. Kalau tidak, **cron server menutupnya** pada jalan berikutnya (paling lambat 6 jam). Sejak batas itu, **rules sudah menolak presensi dan izin** memakai jam server, walau status di Firestore masih `dibuka`.
 - Saat ditutup dari HP, **denda alpha** dibuat ([Bab 9](#9-denda)).
 
 **Arsip**
@@ -197,8 +211,8 @@ belum_dibuka ──Buka──▶ dibuka ──Tutup (manual/otomatis)──▶ d
 3. Belum punya presensi di sesi itu.
 4. **Tidak punya izin `menunggu` atau `diterima`** untuk sesi itu. Kalau punya, presensi dikunci dengan kartu penjelasan.
 5. Izin lokasi diberikan, GPS aktif, dan koordinat didapat:
-   - Aplikasi memakai **posisi terakhir yang tersimpan (last known)** lebih dulu.
-   - Kalau tidak ada, aplikasi meminta posisi baru dengan **batas tunggu 8 detik**.
+   - Aplikasi memakai posisi tersimpan hanya bila **umurnya ≤ 1 menit dan akurasinya ≤ 100 m**.
+   - Kalau tidak ada, aplikasi meminta posisi baru dengan **batas tunggu 8 detik**. Posisi lama (misalnya dari kemarin saat masih di lab) tidak dipakai.
 6. Bukan lokasi palsu (*mock/Fake GPS*) bila flag `enforceMockLocationBlock` aktif (bawaan aktif).
 7. Jarak Haversine ke titik lab **≤ radius lab + buffer akurasi GPS (bawaan 10 m)**.
 
@@ -224,7 +238,7 @@ Bila salah satu syarat gagal, pindai QR **dan** ketik kode sama-sama terkunci.
    - `sessionSnapshot` (praktikum, kelas, tanggal, jam, nama lab).
 5. Bila terlambat dan belum ada denda, tulis `fines/{sessionId_uid}` di transaksi yang sama.
 
-**Pemeriksaan ulang di rules (30 Nov 2026).** HP menghitung telat/tidaknya dari jam HP, lalu rules menghitung ulang dari jam server:
+**Pemeriksaan ulang di rules (30 Nov 2026).** Rules juga menolak presensi setelah jam selesai + 15 menit (jam server) dan presensi tanpa `jarakMeter`. Jarak dibandingkan dengan `radiusMeter` lab **di database** + buffer GPS (`appConfig.gpsAccuracyBufferMeter`, bawaan 10 m), bukan angka radius dari HP. HP menghitung telat/tidaknya dari jam HP, lalu rules menghitung ulang dari jam server:
 - Telat menurut server tetapi HP tidak membuat denda → presensi **ditolak**.
 - Tidak telat menurut server tetapi HP membuat denda → presensi **ditolak**.
 - Nominal denda tidak sama dengan setting lab → **ditolak**.
@@ -271,7 +285,7 @@ Praktikan memilih tanggal di kalender. Sesi pada tanggal itu bisa diajukan izin 
 ### 7.3 Keputusan izin
 - Yang memutuskan: **pengelola sesi itu** (pembuat sesi, pengampu kelasnya, atau aslab). Sejak 30 Nov 2026 ini juga dijaga rules: asprak lain ditolak, keputusan hanya sekali dari `menunggu`, dan statusnya hanya `diterima` atau `ditolak`. Mereka melihat alasan, kategori AI, dan sentimen.
 - **Aslab tidak memutuskan izin** karena tidak punya tab Izin. Ini masih pertanyaan terbuka ke PM.
-- **Batas keputusan: sampai pukul 23:59:59 pada tanggal sesi + 3 hari (H+3)**, menurut jam HP asprak. Contoh: sesi 1 Des → bisa diputuskan sampai 4 Des 23:59:59.
+- **Batas keputusan: sampai pukul 23:59:59 WIB pada tanggal sesi + 3 hari (H+3).** Aplikasi memakai jam HP asprak, dan sejak 30 Nov 2026 **rules juga menolak** keputusan setelah batas itu (jam server). Contoh: sesi 1 Des → bisa diputuskan sampai 4 Des 23:59:59.
 - Setelah lewat H+3, izin `menunggu` **dibekukan**:
   - tidak bisa diterima atau ditolak lagi;
   - tidak dihitung di jumlah "menunggu";
@@ -279,7 +293,8 @@ Praktikan memilih tanggal di kalender. Sesi pada tanggal itu bisa diajukan izin 
 - Status izin yang dibekukan tetap `menunggu` di data, tetapi bila sesi sudah selesai praktikan dihitung **Alpha**.
 - **Diterima** dijalankan dalam satu transaksi: status izin berubah, dan denda `{sessionId_uid}` yang **belum lunas** (`pending`/`processing`/`failed`/`expired`) diubah ke `cancelled` dengan alasan "Izin diterima otomatis membatalkan denda". Denda yang **sudah lunas tidak dikembalikan**.
 - Notifikasi `izin_diterima` / `izin_ditolak` dikirim ke praktikan. Bila ada denda yang batal, `tagihan_dibatalkan` juga dikirim.
-- Izin **ditolak tidak bisa diajukan ulang** (rules menolak). Lihat [CELAH-09](#celah-09).
+- **Satu sesi satu pengajuan** (keputusan PM 30 Nov 2026). Izin yang **ditolak tidak bisa diajukan ulang**: sesi itu tidak muncul lagi di daftar ajukan izin, dan rules menolak menimpa dokumennya.
+- Denda yang sedang **dibayar (`processing`) tidak ikut batal** saat izin diterima, karena rules menolak pembatalannya. Bila pembayaran itu gagal/kedaluwarsa, asprak bisa membatalkannya manual.
 
 ## 8. Status kehadiran (Rekap & Catatan)
 
@@ -310,7 +325,7 @@ Satu fungsi yang sama dipakai Rekap asprak dan Catatan praktikan. Urutan priorit
 
 ### 9.2 Nominal
 - Denda telat: `lab.dendaPerKelambatan` → `appConfig.dendaDefault` → **Rp10.000**.
-- Denda alpha: `lab.dendaPerKelambatan` (atau `dendaNominal`) → **Rp10.000**. `appConfig.dendaDefault` tidak dipakai, sedikit beda dari denda telat.
+- Denda alpha: urutan yang sama (`lab.dendaPerKelambatan`/`dendaNominal` → `appConfig.dendaDefault` → **Rp10.000**), baik dari HP asprak maupun cron.
 - Nominal **tetap per kejadian**, tidak dikali menit.
 - Sejak 30 Nov 2026 rules menolak denda telat yang nominalnya tidak sama dengan urutan di atas, dan menolak denda telat yang tidak dibuat bersama presensinya.
 
@@ -328,7 +343,7 @@ Satu fungsi yang sama dipakai Rekap asprak dan Catatan praktikan. Urutan priorit
 ### 9.4 Pembatalan denda
 - **Otomatis** saat izin diterima ([7.3](#73-keputusan-izin)).
 - **Manual** oleh pengelola sesi (pembuat, pengampu kelas, atau aslab; dijaga rules sejak 30 Nov 2026) dari Detail Sesi (kartu Status Denda Peserta) atau Detail Tagihan mode staf:
-  - Bisa untuk denda berstatus `pending`, `processing`, `failed`, atau `expired`.
+  - Bisa untuk denda berstatus `pending`, `failed`, atau `expired`. **Tidak saat `processing`** (praktikan sedang membayar, keputusan PM 30 Nov 2026); tombolnya diganti keterangan "Sedang dibayar".
   - Alasan **wajib, minimal 5 karakter**. Ada pilihan alasan cepat.
   - Disimpan sebagai `cancelledReason = "alasan — nama asprak"` dan `cancelledBy`.
   - Praktikan mendapat notifikasi `tagihan_dibatalkan` beserta alasannya.
@@ -369,7 +384,8 @@ Status denda yang diperiksa di langkah 3:
 
 - Denda `paid` tidak pernah turun status.
 - Denda `cancelled` tetap `cancelled`, **kecuali** pembayaran ternyata lunas: menjadi `paid` (uang masuk, tidak dikembalikan).
-- Notifikasi pembayaran hanya ditulis ke koleksi `notifications` (in-app), tanpa push ke HP. Lihat [CELAH-14](#celah-14).
+- Notifikasi pembayaran ditulis ke `notifications` **dan dikirim sebagai push** langsung dari server (webhook), dengan data deep link yang sama seperti push dari aplikasi.
+- Webhook dari **order lama** (praktikan sudah membuat order baru) tidak mengubah status denda, kecuali order lama itu ternyata **lunas**.
 - Error `midtrans-create`:
   - Midtrans menolak kunci → HTTP 502 "Gagal membuat transaksi di Midtrans Snap";
   - token Firebase tidak valid → 401;
@@ -379,17 +395,17 @@ Status denda yang diperiksa di langkah 3:
 
 | Tipe | Pemicu | Penerima | Ketuk → |
 |---|---|---|---|
-| `sesi_dibuka` | Pengelola membuka sesi | Semua peserta | `/jadwal/[id]` (Detail Sesi, yang juga punya presensi) |
+| `sesi_dibuka` | Pengelola membuka sesi | Semua peserta | `/presensi/[id]?kamera=1` (kamera langsung terbuka) |
 | `jadwal_berubah` | Tanggal/jam/lab sesi diubah | Semua peserta | `/jadwal/[id]` |
 | `izin_diterima` / `izin_ditolak` | Asprak memutuskan izin | Pemohon | `/izin` |
 | `kelas_diterima` / `kelas_ditolak` | Asprak memutuskan pindah kelas | Pemohon | `/profil` |
 | `kelas_dipindah_aslab` | Aslab memindah kelas | Praktikan itu | `/profil` |
 | `tagihan_baru` | Denda telat (dari HP praktikan) atau alpha (dari HP asprak) | Praktikan yang didenda | `/tagihan/[fineId]` |
 | `tagihan_dibatalkan` | Izin diterima atau asprak membatalkan denda | Praktikan | `/tagihan/[fineId]` |
-| `pembayaran_sukses` / `pembayaran_gagal` | Webhook Midtrans (server) | Praktikan | `/pembayaran` |
+| `pembayaran_sukses` / `pembayaran_gagal` | Webhook Midtrans (server), termasuk push | Praktikan | `/pembayaran` |
 | `tagihan_jatuh_tempo` | **Tidak pernah dikirim** (tipe ada, pemicunya belum ada) | — | `/tagihan/[fineId]` |
 
-- Setiap notifikasi ditulis ke `notifications` (in-app) **dan** dikirim sebagai push lewat Expo Push ke `pushTokens` penerima. Pengecualiannya notifikasi pembayaran, yang hanya in-app.
+- Setiap notifikasi ditulis ke `notifications` (in-app) **dan** dikirim sebagai push lewat Expo Push ke `pushTokens` penerima. Notifikasi pembayaran dikirim dari server.
 - Push gagal tidak membatalkan aksinya.
 - Tipe yang tidak dikenal membuka Beranda. Notifikasi tagihan tanpa `fineId` membuka daftar pembayaran.
 - **Profil** menampilkan **3** notifikasi terbaru. "Lihat semua" membuka `/notifikasi`.
@@ -411,7 +427,7 @@ Status denda yang diperiksa di langkah 3:
 - **Jadwal lab hari ini**: per lab, urut jam.
 - **Kelola**: Kelola Lab, Matkul & Kelas, Distribusi Praktikan, dan pemetaan asprak tanpa kelas.
 - **Keuangan denda**:
-  - pengelompokan `paid` = lunas; `pending`/`processing` = belum; `failed`/`expired`/`cancelled` = "batal" ([CELAH-15](#celah-15));
+  - pengelompokan `paid` = lunas; `pending`/`processing`/`failed`/`expired` = belum (masih harus dibayar); `cancelled` = batal;
   - grafik batang per **Hari ini / Minggu ini / Bulan ini**;
   - persentase lunas.
 - **Riwayat**: 10 sesi `ditutup` terakhir dan 10 pembayaran terakhir.
@@ -453,6 +469,7 @@ Status denda yang diperiksa di langkah 3:
 | Buffer akurasi GPS | 10 m (`appConfig.gpsAccuracyBufferMeter`) | `config.ts` |
 | Rules: toleransi jarak presensi | radius + 10 m | `firestore.rules` |
 | Batas tunggu GPS | 8 detik | `useLocationValidation.ts` |
+| Posisi GPS tersimpan yang boleh dipakai | umur ≤ 1 menit, akurasi ≤ 100 m | `useLocationValidation.ts` |
 | Batas tunggu AI kategori | 10 detik (`appConfig.aiTimeoutMs`) | `config.ts` |
 | Kode sesi | 6 digit angka acak | `session-controls.tsx` |
 | NIM | 6–20 angka | `register.tsx` |
@@ -472,12 +489,12 @@ Status denda yang diperiksa di langkah 3:
 | `users` | Pemilik; semua staf | Daftar mandiri **hanya praktikan**; pemilik mengubah profil (role tetap, kelas hanya pertama kali); asprak pemutus pengajuan mengganti `kelas` sesuai `kelasBaru`; aslab bebas (termasuk menaikkan role); tidak ada hapus |
 | `labs` | Semua yang login | Aslab (validasi koordinat, radius 20–200, grace 0–180, denda ≥ 0) |
 | `classes` | Staf | Aslab |
-| `sessions` | Staf; praktikan peserta | Buat: aslab bebas / asprak untuk dirinya + kelas yang dia ampu. Ubah: pengelola, status hanya maju, pembuat tetap; aslab boleh sinkron `pesertaIds` sesi `belum_dibuka`. Hapus: pembuat / aslab |
+| `sessions` | Staf; praktikan peserta | Buat: aslab bebas / asprak untuk dirinya + kelas yang dia ampu. Ubah: pengelola, status hanya maju, pembuat tetap; aslab boleh sinkron `pesertaIds` sesi `belum_dibuka`. Hapus: pembuat / aslab, **hanya sesi `belum_dibuka`** |
 | `sessionCodes` | Staf pengelola sesi | Staf; `asistenId` = penulis |
-| `attendances` | Staf; pemilik | Buat: praktikan, ID `sessionId_uid`, kode cocok, sesi `dibuka`, peserta, `waktuPresensi` = jam server, denda wajib ikut tersimpan bila telat menurut server, `jarakMeter ≤ radius + 10` (bila dikirim). Tidak bisa diubah/dihapus |
-| `leaveRequests` | Staf; pemilik | Buat: praktikan, milik sendiri, status `menunggu`. Ubah: pengelola sesi, hanya `status`/`diputuskanOleh`/`diputuskanAt`, sekali dari `menunggu` ke `diterima`/`ditolak`. Hapus: pemilik bila `menunggu` |
+| `attendances` | Staf; pemilik | Buat: praktikan, ID `sessionId_uid`, kode cocok, sesi `dibuka`, peserta, `waktuPresensi` = jam server, sebelum jam selesai + 15 menit, denda wajib ikut tersimpan bila telat menurut server, `jarakMeter` wajib dan ≤ radius lab di database + buffer GPS. Tidak bisa diubah/dihapus |
+| `leaveRequests` | Staf; pemilik | Buat: praktikan, milik sendiri, status `menunggu`, ID `sessionId_uid` (sekali per sesi), peserta, sesi belum ditutup dan belum lewat jam selesai + 15. Ubah: pengelola sesi, hanya `status`/`diputuskanOleh`/`diputuskanAt`, sekali dari `menunggu` ke `diterima`/`ditolak`, paling lambat H+3 23:59:59 WIB. Hapus: pemilik bila `menunggu` |
 | `pengajuanKelas` | Pemilik; staf yang ada di `asistenIds` | Praktikan membuat/mengajukan ulang miliknya; asprak di `asistenIds` memutuskan |
-| `fines` | Staf; pemilik | Telat: praktikan, milik sendiri, `pending`, menit > 0, dibuat bersama presensinya, telat menurut jam server, nominal = setting lab/appConfig. Alpha: pengelola sesi, sesi `ditutup`, peserta, tanpa presensi, tanpa izin diterima. Batal: pengelola sesi dari `pending`/`processing`/`failed`/`expired`. Praktikan: hanya field Snap + status `pending`/`processing` |
+| `fines` | Staf; pemilik | Telat: praktikan, milik sendiri, `pending`, menit > 0, dibuat bersama presensinya, telat menurut jam server, nominal = setting lab/appConfig. Alpha: pengelola sesi, sesi `ditutup`, peserta, tanpa presensi, tanpa izin diterima. Batal: pengelola sesi dari `pending`/`failed`/`expired` (tidak saat `processing`). Praktikan: hanya field Snap + status `pending`/`processing`, dan hanya untuk denda yang belum lunas/batal |
 | `payments` | Staf; pemilik | Hanya server (Admin SDK) |
 | `notifications` | Staf; target | Staf ke siapa pun; praktikan hanya ke dirinya sendiri. Ubah: target, hanya uid sendiri di `readBy`/`hiddenFor` |
 | `appConfig` | Semua yang login | Aslab |
@@ -488,9 +505,10 @@ Status denda yang diperiksa di langkah 3:
 | Endpoint | Pengaman | Fungsi |
 |---|---|---|
 | `POST /api/midtrans-create` | Bearer ID token Firebase | Buat/ambil transaksi Snap ([Bab 10](#10-pembayaran-midtrans)) |
-| `POST /api/midtrans-webhook` | Signature SHA-512 | Sinkron status pembayaran + notifikasi in-app |
+| `POST /api/midtrans-webhook` | Signature SHA-512 | Sinkron status pembayaran + notifikasi in-app + **push ke HP**; order lama diabaikan |
+| `POST /api/sinkron-akun` | Bearer ID token (+ email terverifikasi untuk naik jadi asprak) | Sambung akun bulk import & sinkron peserta sesi mendatang ([3.6](#36-sinkron-akun-otomatis)) |
 | `POST /api/refresh-fine-status` | Bearer ID token | Tanya status ke Midtrans secara manual |
-| `GET/POST /api/cleanup-sessions` | Header `x-cron-secret` | (1) Denda alpha cadangan untuk sesi pernah dibuka yang jam selesainya lewat; (2) arsip sesi > 24 jam |
+| `GET/POST /api/cleanup-sessions` | Header `x-cron-secret` | (1) Menutup sesi `dibuka` yang lewat jam selesai + 15 menit; (2) denda alpha cadangan untuk sesi pernah dibuka yang lewat jam selesai + 15 menit (nominal lab → appConfig → Rp10.000); (3) arsip sesi > 24 jam |
 
 - Env yang dibutuhkan di dashboard Vercel:
   - `MIDTRANS_SERVER_KEY`, `MIDTRANS_CLIENT_KEY`, `MIDTRANS_IS_PRODUCTION`;
@@ -501,195 +519,110 @@ Status denda yang diperiksa di langkah 3:
 
 ## 19. Hasil pengujian
 
-Dijalankan 30 Nov 2026.
+Dijalankan 30 Nov 2026, setelah semua perbaikan.
 
 | Jenis | Hasil |
 |---|---|
-| Jest (semua) | **16 suite, 195 test lulus** |
-| Jest audit (`__tests__/audit-logika-test.ts`) | 45 test positif & negatif, **2 di antaranya `it.failing` = CELAH yang terbukti** |
-| Rules (Firestore Emulator, `demo-hadirku`) | Audit awal: 101/101 sesuai harapan, **12 celah terbukti**. Setelah perbaikan celah merah: **107/107 sesuai harapan**, 30 positif diizinkan, 72 negatif ditolak, **5 celah tersisa** (L06, S13, A10, I04, D20) |
-| `npx expo lint` | 0 error, 1 warning (`src/services/firebase.ts:173`, `Array<T>`) |
-| `npx tsc --noEmit` | Kode aplikasi bersih. 6 error di `backend-vercel/` karena paket `@vercel/node` tidak terpasang di root |
+| Jest (semua) | **16 suite, 203 test lulus** |
+| Jest audit (`__tests__/audit-logika-test.ts`) | 53 test positif & negatif (termasuk cron, deep link, dan sinkron akun) |
+| Rules (Firestore Emulator, `demo-hadirku`) | **115/115 kasus sesuai harapan**: 32 positif diizinkan, 82 negatif ditolak, 1 batasan yang memang tidak bisa dicek rules (L06) |
+| `npx expo lint` | 0 error, 0 warning |
+| `npx tsc --noEmit` (root) | 0 error (dependensi `backend-vercel` dipasang dengan `npm ci` di folder itu) |
+| `tsc` di `backend-vercel` | 0 error |
 
 Contoh kasus rules yang **ditolak dengan benar**:
 - daftar sebagai aslab, asprak, atau asisten;
-- presensi dengan jam HP, presensi telat tanpa denda, denda Rp1, denda tanpa presensi, denda padahal belum telat;
-- asprak yang bukan pengelola memutuskan izin atau membatalkan denda; status izin sembarang; membalik izin yang sudah diputuskan;
 - praktikan menaikkan role atau mengganti kelas yang sudah terisi;
-- presensi dengan kode salah, di sesi belum dibuka atau ditutup, bukan peserta, jarak 200 m, atau ID dokumen salah;
-- presensi kedua;
-- aslab menulis presensi;
-- izin langsung diterima, atau izin atas nama orang lain;
-- denda untuk orang lain, denda 0 menit, praktikan menandai lunas atau membatalkan dendanya sendiri;
+- presensi dengan jam HP, telat tanpa denda, denda Rp1, denda tanpa presensi, denda padahal belum telat;
+- presensi lewat jam selesai + 15 menit walau status masih dibuka, tanpa jarak, atau 75 m dari lab radius 60 m;
+- presensi dengan kode salah, di sesi belum dibuka/ditutup, bukan peserta, ID dokumen salah, atau presensi kedua;
+- izin oleh bukan peserta, ID acak, untuk sesi ditutup, setelah batas, ajukan ulang setelah ditolak, langsung diterima, atau atas nama orang lain;
+- asprak bukan pengelola memutuskan izin atau membatalkan denda; status izin sembarang; membalik keputusan; memutuskan setelah H+3;
+- membatalkan denda yang sedang dibayar atau sudah lunas; praktikan menandai lunas, membatalkan, atau mengembalikan denda lunas ke pending;
 - denda alpha untuk yang hadir, yang izinnya diterima, saat sesi masih dibuka, atau oleh asprak lain;
-- membatalkan denda lunas;
-- membuka ulang sesi ditutup, atau mengganti pembuat sesi;
-- praktikan membaca kode sesi;
-- membaca notifikasi, izin, denda, atau presensi orang lain;
-- menambahkan uid orang lain ke `readBy`.
+- menghapus sesi yang sudah ditutup; membuka ulang sesi ditutup; mengganti pembuat sesi;
+- praktikan membaca kode sesi, atau membaca notifikasi, izin, denda, presensi orang lain.
 
-Skrip uji rules disimpan di luar repo (scratchpad). Bila tim mau, skrip bisa dipindah ke `scripts/` dengan persetujuan PM karena butuh `firebase-tools` lewat `npx`.
+Skrip uji rules disimpan di luar repo (scratchpad). Bila tim mau, skrip bisa dipindah ke `scripts/` dengan persetujuan PM karena butuh `firebase-tools` lewat `npx` (versi 13.x untuk Java 17).
 
-## 20. Celah yang ditemukan (perlu diskusi)
+## 20. Celah yang ditemukan dan statusnya
 
-Tingkat: 🔴 tinggi (bisa disalahgunakan / data salah), 🟠 sedang, 🟡 rendah.
+Semua celah dari audit 30 Nov 2026 sudah ditangani. Keputusan bisnis yang diambil bersama tertulis di tiap baris.
 
-<a id="celah-01"></a>
-**CELAH-01 🔴 Siapa pun bisa daftar sebagai asprak.** ✅ *Diperbaiki 30 Nov 2026: daftar mandiri hanya praktikan (layar + rules); asprak dibuat aslab lewat bulk import NIM.*
-- Layar Daftar dan Lengkapi Profil menawarkan peran Asisten Praktikum, dan rules mengizinkannya (uji U03).
-- Akun asprak palsu langsung bisa:
-  - membaca semua data praktikan (nama, NIM, email);
-  - memutuskan **izin siapa pun**;
-  - **membatalkan denda siapa pun**.
-- Usulan: daftar mandiri hanya untuk praktikan, sedangkan asprak dibuat aslab lewat bulk import atau dinaikkan aslab.
+| Celah | Masalah | Status |
+|---|---|---|
+| <a id="celah-01"></a>CELAH-01 🔴 | Siapa pun bisa daftar sebagai asprak | ✅ Daftar mandiri hanya praktikan (layar + rules). Asprak dibuat aslab lewat bulk import (NIM + email sama) |
+| <a id="celah-02"></a>CELAH-02 🔴 | Asprak mana pun bisa memutuskan izin & membatalkan denda | ✅ Rules mewajibkan pengelola sesi; keputusan izin sekali dari `menunggu` ke `diterima`/`ditolak` |
+| <a id="celah-03"></a>CELAH-03 🔴 | Jam presensi & telat dari jam HP | ✅ `waktuPresensi` = jam server; rules menghitung ulang telat (WIB). Bila tidak cocok, presensi ditolak dan diminta coba lagi (keputusan: Opsi A) |
+| <a id="celah-04"></a>CELAH-04 🔴 | Nominal denda telat dari HP | ✅ Rules mencocokkan nominal dengan lab → appConfig → Rp10.000, dan denda wajib bersama presensinya |
+| <a id="celah-05"></a>CELAH-05 🟠 | Lokasi hanya dicek aplikasi; posisi GPS lama dipakai | ✅ Rules mewajibkan `jarakMeter` dan membandingkannya dengan radius lab di database + buffer. Posisi tersimpan hanya bila ≤ 1 menit & ≤ 100 m. *Sisa risiko: jarak tetap dihitung HP, jadi aplikasi yang dimodifikasi bisa mengirim angka palsu. Ini batas alami presensi berbasis GPS di HP.* |
+| <a id="celah-06"></a>CELAH-06 🟠 | Sesi tetap `dibuka` setelah batas | ✅ Rules menolak presensi & izin setelah jam selesai + 15 (jam server); cron menutup sesi yang lupa ditutup |
+| <a id="celah-07"></a>CELAH-07 🟠 | Cron mendenda alpha terlalu cepat | ✅ Cron baru mendenda setelah jam selesai + 15 menit |
+| <a id="celah-08"></a>CELAH-08 🟠 | Sesi yang sudah berjalan bisa dihapus | ✅ Hapus hanya sesi `belum_dibuka` oleh pembuat/aslab; tombol mengikuti aturan itu |
+| <a id="celah-09"></a>CELAH-09 🟠 | Izin ditolak ditawarkan untuk diajukan ulang | ✅ Keputusan: **tidak boleh** ajukan ulang. Sesi itu hilang dari daftar dan pesan jelas bila dicoba |
+| <a id="celah-10"></a>CELAH-10 🟠 | Pindah kelas lewat pengajuan tidak sinkron peserta | ✅ Endpoint `/api/sinkron-akun` (keputusan: backend otomatis) |
+| <a id="celah-11"></a>CELAH-11 🟠 | Akun bulk import tidak tersambung | ✅ Endpoint `/api/sinkron-akun` menyambung lewat NIM + email; naik jadi asprak hanya bila email terverifikasi (masuk Google). Bulk import juga mencocokkan NIM + email |
+| <a id="celah-12"></a>CELAH-12 🟡 | Ubah lab saat sesi dibuka & H+3 hanya di aplikasi | ✅ H+3 kini juga di rules. ⚠️ Ubah lab saat sesi dibuka tetap hanya dicek aplikasi (batasan B1) |
+| <a id="celah-13"></a>CELAH-13 🟡 | `sesi_dibuka` membuka Detail Sesi | ✅ Kini `/presensi/[id]?kamera=1` |
+| <a id="celah-14"></a>CELAH-14 🟡 | Notifikasi pembayaran tanpa push | ✅ Keputusan: push dari server (webhook) |
+| <a id="celah-15"></a>CELAH-15 🟡 | Dashboard menghitung gagal/kedaluwarsa sebagai batal | ✅ Kini dihitung "belum dibayar" |
+| <a id="celah-16"></a>CELAH-16 🟡 | Webhook order lama; batal saat dibayar; lunas → pending | ✅ Order lama diabaikan (kecuali lunas); keputusan: **tidak bisa dibatalkan saat `processing`**; praktikan tidak bisa mengubah denda lunas/batal |
+| <a id="celah-17"></a>CELAH-17 🟡 | Konsistensi kecil | ✅ Denda alpha memakai `appConfig.dendaDefault`; seeder lama tidak lagi jalan otomatis saat login; berkas sisa Sprint 1 dihapus; domain log `PAY` & `AI_SENTIMEN` ditambahkan. `tagihan_jatuh_tempo` tetap tipe cadangan tanpa pemicu |
 
-<a id="celah-02"></a>
-**CELAH-02 🔴 Asprak mana pun bisa memutuskan izin dan membatalkan denda sesi milik asprak lain.** ✅ *Diperbaiki 30 Nov 2026: rules mewajibkan pengelola sesi.*
-- Rules `leaveRequests` update dan `fines` cancel hanya mengecek "staf", bukan pengelola sesi (uji I07, D14).
-- Aplikasi memang hanya menampilkan sesi milik sendiri, tetapi klien yang diubah bisa melewatinya.
-- Usulan: tambahkan `pengelolaSesi(get(sessions/…))` ke kedua rule itu.
-
-<a id="celah-03"></a>
-**CELAH-03 🔴 Jam presensi dan keterlambatan dihitung dari jam HP praktikan.** ✅ *Diperbaiki 30 Nov 2026: `waktuPresensi` = jam server, rules menghitung ulang telat; bila tidak cocok presensi ditolak dan praktikan diminta mencoba lagi (keputusan Opsi A).*
-- `waktuPresensi` memakai jam HP, bukan `serverTimestamp()` seperti yang diminta SRS 3.
-- Rules tidak mewajibkan denda dibuat saat telat (uji A12). Praktikan yang memundurkan jam HP, atau memakai klien yang diubah, bisa lolos dari denda.
-- Usulan:
-  - tulis `waktuPresensi: serverTimestamp()` dan validasi `request.time` di rules;
-  - atau biarkan cron server memeriksa ulang keterlambatan.
-
-<a id="celah-04"></a>
-**CELAH-04 🔴 Nominal denda telat ditentukan HP praktikan.** ✅ *Diperbaiki 30 Nov 2026: rules mencocokkan nominal dengan setting lab/appConfig.* Rules hanya mewajibkan `nominal > 0`, jadi denda Rp1 lolos (uji D02). Usulan: rules mencocokkan `nominal` dengan `labs/{labId}.dendaPerKelambatan`.
-
-<a id="celah-05"></a>
-**CELAH-05 🟠 Hard-blocking lokasi hanya di aplikasi.**
-- Rules menerima presensi tanpa `jarakMeter` (uji A10).
-- Aplikasi memakai **posisi GPS terakhir yang tersimpan** lebih dulu. Posisi itu bisa berumur lama, misalnya dari saat praktikan masih di lab kemarin.
-- Usulan:
-  - `getLastKnownPositionAsync({ maxAge: 60000 })`, atau selalu minta posisi baru;
-  - jadikan `jarakMeter` dan `radiusSaatPresensi` wajib di rules.
-- Catatan: tombol "simulasi di lab" hanya muncul di build development (`__DEV__`).
-
-<a id="celah-06"></a>
-**CELAH-06 🟠 Sesi bisa tetap `dibuka` di Firestore setelah jam selesai + 15.**
-- Tutup otomatis hanya terjadi bila layar detail sesi pengelola sedang terbuka, dan cron tidak mengubah status.
-- Rules presensi hanya mengecek status `dibuka`. Klien yang diubah masih bisa presensi berjam-jam setelahnya.
-- Usulan: cron (atau rules dengan `request.time`) ikut menutup sesi yang lewat batas.
-
-<a id="celah-07"></a>
-**CELAH-07 🟠 Cron mendenda alpha terlalu cepat.**
-- Cron memakai *jam selesai* saja, tanpa +15 menit, padahal presensi masih diterima sampai jam selesai + 15 menit.
-- Kalau cron jalan di menit itu, praktikan yang lalu presensi sudah punya denda alpha. Transaksi presensinya tidak membuat denda baru, tetapi denda alphanya tetap ada.
-- Terbukti di uji `it.failing` Jest.
-- Usulan: tambahkan `TOLERANSI_TUTUP_MENIT` di `perluDendaAlpha`. Ini perbaikan satu baris di file Annis.
-
-<a id="celah-08"></a>
-**CELAH-08 🟠 Sesi yang sudah berjalan bisa dihapus.**
-- Tombol Hapus Sesi muncul untuk semua staf di semua status.
-- Rules mengizinkan pembuat atau aslab menghapus sesi `ditutup` (uji S13). Presensi, izin, dan denda sesi itu jadi yatim: denda alpha tetap tertagih padahal sesinya hilang.
-- Asprak pengampu non-pembuat melihat tombolnya tetapi selalu gagal.
-- Usulan: hapus hanya untuk sesi `belum_dibuka`. Tombol mengikuti rules.
-
-<a id="celah-09"></a>
-**CELAH-09 🟠 Izin yang ditolak tidak bisa diajukan ulang, tetapi aplikasi menawarkannya.**
-- Sesi dengan izin `ditolak` masih muncul di daftar "bisa diajukan". Saat disimpan, `setDoc` ke dokumen yang sama ditolak rules (uji I05), dan praktikan melihat galat.
-- Keputusan bisnis yang dibutuhkan: **boleh ajukan ulang setelah ditolak atau tidak?**
-  - Kalau tidak: sembunyikan sesinya dan tampilkan "Izin sudah ditolak".
-  - Kalau boleh: izinkan pemilik menimpa dokumen `ditolak` → `menunggu` di rules.
-
-<a id="celah-10"></a>
-**CELAH-10 🟠 Pindah kelas lewat pengajuan (asprak) tidak menyinkronkan peserta sesi.**
-- Jalur aslab memindahkan praktikan dari `pesertaIds` sesi mendatang kelas lama ke kelas baru.
-- Jalur pengajuan hanya mengganti `users.kelas`, sehingga praktikan tetap tercatat di sesi kelas lama dan tidak masuk sesi kelas baru. Rules juga tidak mengizinkan asprak mengubah `pesertaIds` sesi orang lain.
-- Usulan: setelah pengajuan diterima, minta aslab menyinkronkan, atau perluas rules agar pemutus bisa sinkron.
-
-<a id="celah-11"></a>
-**CELAH-11 🟠 Akun hasil bulk import tidak tersambung ke akun asli.**
-- Bulk membuat `users/praktikan-{nim}`. Saat orangnya mendaftar, dia mendapat dokumen baru dengan uid Firebase.
-- Akibatnya ada **dua akun dengan NIM sama**, dan sesi yang memuat `praktikan-{nim}` tidak terlihat oleh akun aslinya.
-- SRS 5.1 meminta rekonsiliasi lewat NIM saat login; ini belum ada.
-- NIM juga tidak dicek unik saat daftar.
-
-<a id="celah-12"></a>
-**CELAH-12 🟡 Larangan ubah lab saat ada sesi dibuka, dan batas H+3 keputusan izin, hanya dicek di aplikasi** (uji L06).
-- H+3 juga memakai jam HP asprak.
-- Nilai `status` izin sembarang kini sudah ditolak rules (ikut perbaikan CELAH-02).
-
-<a id="celah-13"></a>
-**CELAH-13 🟡 Notifikasi `sesi_dibuka` membuka Detail Sesi, bukan halaman presensi.**
-- SRS 4 Bab 2 poin 2 meminta `/presensi/[sessionId]`.
-- Detail Sesi praktikan juga memuat presensi, jadi fungsinya jalan, tetapi tidak persis seperti SRS dan tidak memakai `?kamera=1`.
-- Terbukti di uji `it.failing` Jest.
-
-<a id="celah-14"></a>
-**CELAH-14 🟡 Notifikasi pembayaran sukses/gagal tidak muncul sebagai push.**
-- Webhook hanya menulis dokumen in-app.
-- SRS meminta aplikasi yang mendengarkan lalu mengirim push, dan itu belum ada.
-
-<a id="celah-15"></a>
-**CELAH-15 🟡 Dashboard menghitung denda `failed`/`expired` sebagai "batal".** Padahal denda itu masih harus dibayar. Akibatnya total "belum dibayar" di Dashboard lebih kecil dari kenyataan.
-
-<a id="celah-16"></a>
-**CELAH-16 🟡 Celah pembayaran kecil.**
-- Webhook tidak mencocokkan `order_id` dengan `fines.midtransOrderId` terbaru. Webhook *expire* dari order lama bisa membuat denda tampak kedaluwarsa padahal order baru masih menunggu, sehingga ada risiko bayar dobel.
-- Asprak bisa membatalkan denda yang sedang `processing`. Kalau praktikan tetap membayar di Snap, status jadi `paid` (uang masuk ke denda yang sudah dibatalkan).
-- Praktikan bisa mengembalikan dendanya yang `paid` ke `pending` (uji D20). Ini hanya merugikan dirinya sendiri, tetapi status lunas bisa kacau.
-
-<a id="celah-17"></a>
-**CELAH-17 🟡 Konsistensi kecil.**
-- Denda alpha mengabaikan `appConfig.dendaDefault` (denda telat memakainya).
-- `tagihan_jatuh_tempo` tidak punya pemicu.
-- Seeder lama `seedDummyPraktikan200IfNeeded` masih berjalan otomatis setiap akun ber-role `asisten` masuk: membaca seluruh `users`, padahal SRS 4 meminta seeder hanya dijalankan PM.
-- Berkas sisa Sprint 1 (`src/data/dummy.ts`, `src/context/reducers/session.ts`, tipe `AppState`/`AppAction`) masih ada walau tidak dipakai.
+**Batasan yang tersisa (diterima, bukan bug):**
+- **B1.** Larangan ubah lab saat ada sesi dibuka hanya dicek aplikasi. Rules tidak bisa mencari "adakah sesi dibuka di lab ini" karena tidak bisa menjalankan query. Hanya aslab yang bisa mengubah lab, jadi risikonya rendah.
+- **B2.** Jarak ke lab dihitung di HP (lihat CELAH-05). Rules sudah memastikan angkanya ada dan tidak melebihi radius di database.
+- **B3.** `createdAt` izin dan `diputuskanAt` masih jam HP (hanya untuk tampilan; batas waktu penting sudah memakai jam server).
 
 ## 21. Cakupan SRS Sprint 1–4
 
-**Sprint 1.** Berkas `docs/SRS-Sprint-1.md` yang dirujuk SRS 4 **tidak ada di repo**, jadi tidak bisa dicek per poin. Fitur Sprint 1 (data dummy, alur dasar presensi) sudah digantikan Sprint 2, dan sisa berkasnya dicatat di CELAH-17.
+**Sprint 1.** Berkas `docs/SRS-Sprint-1.md` yang dirujuk SRS 4 **tidak ada di repo**, jadi tidak bisa dicek per poin. Fitur Sprint 1 (data dummy, alur dasar presensi) sudah digantikan Sprint 2, dan berkas sisanya sudah dihapus.
 
-**Sprint 2.**
-- Semua tujuan tercapai lalu dikembangkan di Sprint 3–4: login, sesi realtime, presensi QR/kode, rekap, izin + AI, rules.
-- Penanda "di luar lab 60 m" diganti hard-blocking radius Sprint 3. Ini disengaja.
+**Sprint 2.** Semua tujuan tercapai lalu dikembangkan di Sprint 3–4: login, sesi realtime, presensi QR/kode, rekap, izin + AI, rules. Penanda "di luar lab 60 m" diganti hard-blocking radius Sprint 3 (disengaja).
 
-**Sprint 3.** Belum sesuai:
-- `serverTimestamp()` kini dipakai untuk `waktuPresensi` (30 Nov 2026). `createdAt` izin dan `diputuskanAt` masih jam HP.
+**Sprint 3.**
+- `serverTimestamp()` dipakai untuk `waktuPresensi`; batas waktu presensi, izin, dan H+3 juga dicek dengan jam server. `createdAt` izin & `diputuskanAt` masih jam HP (B3).
 - Koleksi kode bernama `sessionCodes` dengan field `kode`, bukan `sessionSecrets.kodeSesi`. Fungsinya sama, dan namanya sudah dialiaskan di kode.
 - Peta memakai Leaflet + OSM (keputusan tim), sehingga flag `useOsmFallbackTiles` tidak dipakai.
-- `AppProvider` sudah dihapus, tetapi berkas dummy sisanya masih ada ([CELAH-17](#celah-17)).
+- `AppProvider` dan berkas dummy-nya sudah dihapus.
 
 **Sprint 4.**
 
 | Poin SRS 4 | Status |
 |---|---|
 | Seeder massal 200 praktikan/20 asprak/4 aslab/30 sesi + denda, payments, notif | ✅ Ada (`--massal`), **belum dijalankan ke Firestore** |
-| Deep link notifikasi | ⚠️ Semua jalan; `sesi_dibuka` ke Detail Sesi, bukan `/presensi` ([CELAH-13](#celah-13)) |
+| Deep link notifikasi (termasuk `sesi_dibuka` → presensi) | ✅ |
 | Profil 3 notif + Lihat semua + hapus (`hiddenFor`) | ✅ |
 | Date picker bisa maju lintas bulan/tahun | ✅ (minimal hari ini, tanpa batas atas) |
 | Tambah Lab khusus aslab | ✅ |
-| KeyboardAvoidingView di semua form | ✅ login, register, lengkapi profil, form sesi, kelola lab, izin |
+| KeyboardAvoidingView di semua form | ✅ |
 | Tombol Absen di tengah tab bar | ✅ |
-| Hapus sesi selesai, log dipertahankan | ✅ Diganti **arsip** (keputusan tim 28 Nov) + `sessionSnapshot` di presensi & denda |
-| Role aslab/asprak/praktikan + rules | ✅ Celah daftar asprak & kepemilikan sudah ditutup 30 Nov 2026 |
+| Hapus sesi selesai, log dipertahankan | ✅ Diganti **arsip** (keputusan tim 28 Nov) + `sessionSnapshot` |
+| Role aslab/asprak/praktikan + rules | ✅ |
 | Migrasi lazy `asisten` → `asprak` | ⚠️ Tidak ada penulisan otomatis; `asisten` dibaca sebagai alias di semua tempat (fungsi setara) |
 | Bulk insert lab/praktikan/asprak + accept/deny/edit | ✅ |
-| Rekonsiliasi akun bulk lewat NIM saat login | ❌ Belum ada ([CELAH-11](#celah-11)) |
+| Rekonsiliasi akun bulk saat login | ✅ `/api/sinkron-akun` (NIM + email) |
 | Pindah praktikan top-down oleh aslab | ✅ |
-| Dashboard aslab (statistik, grafik Hari/Minggu/Bulan, status lab, riwayat 10) | ✅ (catatan [CELAH-15](#celah-15)) |
+| Dashboard aslab | ✅ |
 | Asprak hanya kelola sesinya, tanpa Kelola Lab/Dashboard | ✅ |
-| Keterlambatan + grace + denda 1 kejadian = 1 tagihan | ✅ Kini diperiksa ulang rules dengan jam server |
-| Izin diterima membatalkan denda (atomik) | ✅ (status bernama `cancelled`, bukan `dibatalkan_izin`) |
-| Batas keputusan izin H+3 | ✅ (hanya di aplikasi) |
+| Keterlambatan + grace + denda 1 kejadian = 1 tagihan | ✅ Diperiksa ulang rules dengan jam server |
+| Izin diterima membatalkan denda (atomik) | ✅ (status bernama `cancelled`; denda yang sedang dibayar tidak ikut batal) |
+| Batas keputusan izin H+3 | ✅ Aplikasi + rules |
 | Midtrans create/webhook/refresh + idempoten | ✅ Kode lengkap; **pembayaran asli masih gagal karena `MIDTRANS_SERVER_KEY` di Vercel ditolak Midtrans (401)** |
-| Notifikasi pembayaran sebagai push | ❌ In-app saja ([CELAH-14](#celah-14)) |
-| Halaman riwayat pembayaran + filter | ✅ `/pembayaran` (Menunggu/Berhasil/Gagal/Batal) |
+| Notifikasi pembayaran sebagai push | ✅ Dari webhook server |
+| Halaman riwayat pembayaran + filter | ✅ `/pembayaran` |
 | AI sentimen | ✅ On-device (opsi B) |
-| Logger domain `PAY` & `AI_SENTIMEN` | ❌ Belum ditambahkan (domain masih AUTH/GEO/MAP/FCM/FIRESTORE/AI/UI) |
+| Logger domain `PAY` & `AI_SENTIMEN` | ✅ |
 | `appConfig.midtransClientKey` | ⚠️ Tipe ada, tidak dipakai (Snap lewat redirect URL dari server) |
-| Lint 0 warning, tsc 0 error | ⚠️ 1 warning lint ([Bab 19](#19-hasil-pengujian)); tsc root error di `backend-vercel` karena `@vercel/node` tidak terpasang |
-| Jest per utilitas baru + Maestro per alur | ✅ Jest; Maestro ada untuk bayar denda, bulk import, distribusi (dibuka lalu dibatalkan), dashboard |
-| Keputusan tambahan PM 30 Nov (denda alpha, batal denda dengan alasan, izin hanya untuk tidak hadir, aslab buat sesi untuk asprak lain) | ✅ |
+| Lint 0 warning, tsc 0 error | ✅ |
+| Jest per utilitas baru + Maestro per alur | ✅ |
+| Keputusan tambahan PM 30 Nov (denda alpha, batal denda dengan alasan, izin hanya untuk tidak hadir, aslab buat sesi untuk asprak lain, izin ditolak tidak bisa diulang, denda yang sedang dibayar tidak bisa dibatalkan) | ✅ |
 
 **Yang masih harus dilakukan di luar kode:**
-1. Perbaiki `MIDTRANS_SERVER_KEY` di Vercel, lalu redeploy.
-2. Publish `firestore.rules` terbaru di Firebase Console (berisi perbaikan celah merah; aplikasi versi baru dan rules baru harus naik bersamaan, karena aplikasi lama mengirim jam HP dan akan ditolak rules baru).
-3. Redeploy Vercel agar cron denda alpha aktif.
-4. Jalankan seeder massal bila dibutuhkan untuk demo.
-5. Jawab pertanyaan PM: apakah aslab ikut memutuskan izin?
+1. Perbaiki `MIDTRANS_SERVER_KEY` di Vercel.
+2. **Redeploy Vercel** agar endpoint baru (`sinkron-akun`), push pembayaran, dan perbaikan cron aktif.
+3. **Publish `firestore.rules` terbaru bersamaan dengan rilis aplikasi baru.** Aplikasi lama mengirim jam HP dan tanpa jarak wajib, jadi presensinya akan ditolak rules baru.
+4. Minta persetujuan PM untuk field baru `users.kelasTersinkron` (hanya ditulis server).
+5. Beri tahu asprak: daftar sebagai praktikan memakai **email yang sama dengan CSV bulk**, lalu masuk dengan **Google** supaya peran asprak tersambung otomatis.
+6. Jalankan seeder massal bila dibutuhkan untuk demo.
+7. Jawab pertanyaan PM: apakah aslab ikut memutuskan izin? Rules sudah mengizinkan, tetapi aslab tidak punya tab Izin.

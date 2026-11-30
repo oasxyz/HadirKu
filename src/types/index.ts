@@ -29,6 +29,9 @@ export interface User {
   pushTokens?: string[]; // Sprint 3: Token FCM untuk push notification
   // Sprint 4 (SRS4-01): lab yang dipegang aslab/asprak. Aslab mengurus semua lab; asprak terbatas.
   labIds?: string[];
+  // Audit 30 Nov 2026: kelas terakhir yang sudah disinkronkan ke peserta sesi mendatang oleh
+  // endpoint backend /api/sinkron-akun (hanya ditulis server).
+  kelasTersinkron?: string;
 }
 
 // Titik lokasi dalam derajat desimal (WGS84).
@@ -316,18 +319,3 @@ export interface AppConfig {
   midtransClientKey?: string;
   midtransSnapIsSandbox?: boolean;
 }
-
-/** @deprecated Sprint 1 legacy state — akan dihapus saat pembersihan AppProvider (SRS3-02) */
-export interface AppState {
-  currentUserId: string;
-  users: User[];
-  sessions: Session[];
-  attendances: Attendance[];
-}
-
-/** @deprecated Sprint 1 legacy action — akan dihapus saat pembersihan AppProvider (SRS3-02) */
-export type AppAction =
-  | { type: 'OPEN_SESSION'; sessionId: string }
-  | { type: 'CLOSE_SESSION'; sessionId: string }
-  | { type: 'SUBMIT_ATTENDANCE'; sessionId: string; userId: string; kodeSesi: string }
-  | { type: 'SWITCH_USER'; userId: string };
