@@ -1,7 +1,10 @@
 import { Tabs } from 'expo-router';
 import { useEffect } from 'react';
+import { View } from 'react-native';
 
 import { FloatingTabBar } from '@/components/floating-tab-bar';
+import { TurProvider } from '@/components/tur/tur-context';
+import { TurOverlay } from '@/components/tur/tur-overlay';
 import { gradientStyle } from '@/components/screen-background';
 import { useCurrentUser } from '@/context/auth-context';
 import { seedDummyPraktikan200IfNeeded, seedInitialLabsIfNeeded } from '@/services/firebase';
@@ -22,7 +25,10 @@ export default function TabsLayout() {
     }
   }, [currentUser]);
 
+  // Tur Beranda (PIC B): overlay dipasang di atas Tabs supaya tombol tab bar juga bisa disorot.
   return (
+    <TurProvider>
+      <View style={{ flex: 1 }}>
     <Tabs
       tabBar={(props) => <FloatingTabBar {...props} />}
       screenOptions={{
@@ -39,5 +45,8 @@ export default function TabsLayout() {
           menyembunyikannya untuk role lain. */}
       <Tabs.Screen name="dashboard" />
     </Tabs>
+        <TurOverlay />
+      </View>
+    </TurProvider>
   );
 }

@@ -10,6 +10,7 @@ import {
   Text,
   View,
   Modal,
+  type ScrollViewProps,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
@@ -38,10 +39,15 @@ export function Screen({
   children,
   header,
   withTabBar = true,
+  scrollRef,
+  onScroll,
 }: {
   children: React.ReactNode;
   header?: React.ReactNode;
   withTabBar?: boolean;
+  /** Dipakai tur Beranda untuk menggulir ke elemen yang disorot. */
+  scrollRef?: React.Ref<ScrollView>;
+  onScroll?: ScrollViewProps['onScroll'];
 }) {
   const insets = useSafeAreaInsets();
   return (
@@ -52,6 +58,9 @@ export function Screen({
         </View>
       ) : null}
       <ScrollView
+        ref={scrollRef}
+        onScroll={onScroll}
+        scrollEventThrottle={onScroll ? 16 : undefined}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets={true}

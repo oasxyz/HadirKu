@@ -9,6 +9,7 @@ import { PopupKonfirmasi } from '@/components/matkul/popup-konfirmasi';
 import { BarisNotifikasi } from '@/components/notifikasi/baris-notifikasi';
 import { KartuKondisi } from '@/components/peta/kartu-kondisi';
 import { useToast } from '@/components/toast';
+import { useTur } from '@/components/tur/tur-context';
 import { Avatar, Badge, formatRupiah, GlassCard, Screen, SectionTitle, TopBar } from '@/components/ui';
 import { Palette } from '@/constants/theme';
 import { useAuth } from '@/context/auth-context';
@@ -67,6 +68,13 @@ export default function ProfilScreen() {
         ? 'Semua denda sudah lunas'
         : 'Belum ada tagihan denda';
   const nimDisplay = currentUser?.nim || 'Belum diisi';
+  const tur = useTur();
+
+  // Ulangi tur Beranda: kembali ke Beranda dulu, lalu Hadi mulai memandu.
+  function ulangiTur() {
+    router.navigate('/jadwal' as Href);
+    setTimeout(() => tur?.mulai('praktikan'), 450);
+  }
 
   async function handleLogout() {
     setShowLogoutConfirm(false);
@@ -129,6 +137,23 @@ export default function ProfilScreen() {
             <Text style={styles.barisTagihanJudul}>Tagihan &amp; Pembayaran</Text>
             <Text style={styles.barisTagihanSub} numberOfLines={1}>
               {ringkasTagihan}
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={16} color={Palette.textMuted} />
+        </Pressable>
+      ) : null}
+
+      {/* Tur Beranda bersama Hadi bisa diputar ulang kapan saja (praktikan). */}
+      {currentUser?.role === 'praktikan' && tur ? (
+        <Pressable
+          onPress={ulangiTur}
+          accessibilityRole="button"
+          accessibilityLabel="Ulangi tur Beranda bersama Hadi"
+          style={({ pressed }) => [styles.barisTagihan, pressed && { transform: [{ scale: 0.98 }] }]}>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={styles.barisTagihanJudul}>Ulangi tur</Text>
+            <Text style={styles.barisTagihanSub} numberOfLines={1}>
+              Hadi temani kamu keliling Beranda lagi
             </Text>
           </View>
           <Ionicons name="chevron-forward" size={16} color={Palette.textMuted} />

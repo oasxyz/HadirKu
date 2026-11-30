@@ -1,12 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, type Href } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ExpandableCalendar } from '@/components/expandable-calendar';
 import { PilihSegmen } from '@/components/kelola/bagian-kelola';
 import { IlustrasiKosong, IlustrasiLaptop, IlustrasiMenunggu } from '@/components/ilustrasi';
 import { KartuKosong } from '@/components/kartu-kosong';
+import { useTur, type IdTargetTur } from '@/components/tur/tur-context';
 import {
   Avatar,
   GlassCard,
@@ -23,6 +24,7 @@ import { useSessions } from '@/hooks/use-sessions';
 import type { Attendance, Session } from '@/types';
 import { isAslabLike, isStafLab } from '@/types';
 import { kelasDiampu, sesiMilik } from '@/utils/kelas-praktikum';
+import { sudahLihatTur } from '@/utils/tur';
 
 const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
@@ -75,6 +77,17 @@ export default function BerandaJadwalScreen() {
   );
   const daySessions = sortedSessions.filter((session) => session.tanggal === selectedDate);
 
+  // Tur Beranda: muncul sekali per akun setelah praktikan pertama kali masuk (bisa diulang dari Profil).
+  const tur = useTur();
+  const mulaiTur = tur?.mulai;
+  const bolehTur = !loading && !error && currentUser?.role === 'praktikan';
+  useEffect(() => {
+    if (!bolehTur || !uid || !mulaiTur || sudahLihatTur(uid, 'praktikan')) return;
+    const t = setTimeout(() => mulaiTur('praktikan'), 700);
+    return () => clearTimeout(t);
+  }, [bolehTur, uid, mulaiTur]);
+  const target = (id: IdTargetTur) => tur?.daftarTarget(id);
+
   if (loading) {
     return (
       <Screen>
@@ -102,7 +115,7 @@ export default function BerandaJadwalScreen() {
   }
 
   return (
-    <Screen>
+    <Screen scrollRef={tur?.gulirRef} onScroll={tur?.onGulir}>
       <View style={styles.topRow}>
         <View style={styles.greeting}>
           <Text style={styles.hello}>Halo,</Text>
@@ -135,6 +148,7 @@ export default function BerandaJadwalScreen() {
         />
       ) : null}
 
+      <View ref={target('sesi')} collapsable={false} style={styles.targetTur}>
       <SectionTitle title="Sesi Terdekat" />
       {featured ? (
         <FeaturedCard session={featured} attendances={attendances} />
@@ -154,14 +168,18 @@ export default function BerandaJadwalScreen() {
           }
         />
       )}
+      </View>
 
-      <SectionTitle title="Jadwal Praktikum" />
-      <ExpandableCalendar
-        selectedDate={selectedDate}
-        onSelectDate={setSelectedDate}
-        markedDates={sessionDates}
-      />
+      <View ref={target('kalender')} collapsable={false} style={styles.targetTur}>
+        <SectionTitle title="Jadwal Praktikum" />
+        <ExpandableCalendar
+          selectedDate={selectedDate}
+          onSelectDate={setSelectedDate}
+          markedDates={sessionDates}
+        />
+      </View>
 
+      <View ref={target('timeline')} collapsable={false} style={styles.targetTur}>
       <SectionTitle title="Timeline" />
       {daySessions.length === 0 ? (
         <KartuKosong
@@ -231,6 +249,7 @@ export default function BerandaJadwalScreen() {
           })}
         </View>
       )}
+      </View>
     </Screen>
   );
 }
@@ -283,6 +302,10 @@ function FeaturedCard({
 }
 
 const styles = StyleSheet.create({
+  // Pembungkus bagian yang disorot tur; gap disamakan dengan jarak antarbagian Screen.
+  targetTur: {
+    gap: 18,
+  },
   pressed: {
     opacity: 0.7,
   },

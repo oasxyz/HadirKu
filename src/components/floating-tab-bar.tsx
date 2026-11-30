@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useDaftarTargetTur, type IdTargetTur } from '@/components/tur/tur-context';
 import { shadow, type IconName } from '@/components/ui';
 import { Palette } from '@/constants/theme';
 import { useCurrentUser } from '@/context/auth-context';
@@ -48,6 +49,9 @@ export function FloatingTabBar({ state, navigation }: TabBarProps) {
   // supaya bar tidak melewati tepi layar.
   const { width: lebarLayar } = useWindowDimensions();
   const tanpaLabel = kecil && lebarLayar < 360;
+  // Tur Beranda menyorot tombol Izin, Catatan, Profil, dan Absen.
+  const daftarTur = useDaftarTargetTur();
+  const TARGET_TUR: Record<string, IdTargetTur> = { izin: 'tab-izin', catatan: 'tab-catatan', profil: 'tab-profil' };
 
   const tabs = state.routes
     .filter((route) => TAB_META[tabKey(route.name)] && !hidden.includes(tabKey(route.name)))
@@ -57,6 +61,7 @@ export function FloatingTabBar({ state, navigation }: TabBarProps) {
       return (
         <Pressable
           key={route.key}
+          ref={TARGET_TUR[tabKey(route.name)] ? daftarTur(TARGET_TUR[tabKey(route.name)]) : undefined}
           accessibilityRole="button"
           accessibilityLabel={meta.label}
           onPress={() => navigation.navigate(route.name)}
@@ -84,6 +89,7 @@ export function FloatingTabBar({ state, navigation }: TabBarProps) {
         keterangan={absen.keterangan}
         disabled={!absen.aktif}
         sudah={absen.sesi.status === 'sudah_hadir'}
+        refTur={daftarTur('tab-absen')}
       />,
     );
   }
@@ -104,15 +110,18 @@ export function FloatingAbsenButton({
   keterangan,
   disabled = false,
   sudah = false,
+  refTur,
 }: {
   onPress: () => void;
   label?: string;
   keterangan?: string;
   disabled?: boolean;
   sudah?: boolean;
+  /** Dipasang tur Beranda untuk menyorot tombol ini. */
+  refTur?: (node: View | null) => void;
 }) {
   return (
-    <View style={styles.absenWrapper}>
+    <View ref={refTur} collapsable={false} style={styles.absenWrapper}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={keterangan ?? 'Buka kamera presensi'}
