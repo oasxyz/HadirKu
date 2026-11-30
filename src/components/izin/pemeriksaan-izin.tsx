@@ -1,7 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import {
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -12,7 +11,6 @@ import { router, type Href } from "expo-router";
 import {
   Avatar,
   Badge,
-  Chip,
   EmptyNote,
   GlassCard,
   Screen,
@@ -26,6 +24,7 @@ import { usePraktikanList } from "@/hooks/use-users";
 import { useLeaveRequests } from "@/hooks/use-leave-requests";
 import { kirimNotifikasi, pesanIzinDiputuskan, pesanTagihanDibatalkan } from "@/services/notifications";
 import { classifySentiment } from "@/services/ai";
+import { PilFilter } from "@/components/pil-filter";
 import { putuskanIzin } from "@/components/izin/putuskan-izin";
 import { KategoriIzinBadge } from "@/components/status-kehadiran-badge";
 import { IlustrasiKosong, IlustrasiSurat } from "@/components/ilustrasi";
@@ -276,27 +275,17 @@ export function PemeriksaanIzin() {
         <IlustrasiSurat lebar={88} />
       </View>
 
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.filterContainer}
-      >
-        <Chip
-          label="Hari ini"
-          selected={filter === "hari_ini"}
-          onPress={() => setFilter("hari_ini")}
+      <View style={styles.filterContainer}>
+        <PilFilter
+          opsi={[
+            { value: "hari_ini", label: "Hari ini" },
+            { value: "minggu_ini", label: "Minggu ini" },
+            { value: "semua", label: "Semua" },
+          ]}
+          nilai={filter}
+          onPilih={setFilter}
         />
-        <Chip
-          label="Minggu ini"
-          selected={filter === "minggu_ini"}
-          onPress={() => setFilter("minggu_ini")}
-        />
-        <Chip
-          label="Semua"
-          selected={filter === "semua"}
-          onPress={() => setFilter("semua")}
-        />
-      </ScrollView>
+      </View>
 
       {groupEntries.length === 0 ? (
         <View style={styles.kosong}>

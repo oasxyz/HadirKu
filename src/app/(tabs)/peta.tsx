@@ -7,8 +7,6 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Linking,
-  Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -16,6 +14,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { PilFilter } from '@/components/pil-filter';
 import { ErrorBoundary } from '@/components/error-boundary';
 import {
   kelompokkanLab,
@@ -37,20 +36,6 @@ import { useSessions } from '@/hooks/use-sessions';
 import { isAslabLike, isStafLab } from '@/types';
 
 const INTERVAL_JAM_MS = 30_000;
-
-// Chip lab di header. Chip bawaan (ui.tsx) berlatar putih transparan sehingga hilang di atas
-// header yang sudah putih; di sini latarnya lavender agar tetap terlihat.
-function ChipLab({ label, terpilih, onPress }: { label: string; terpilih: boolean; onPress: () => void }) {
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityState={{ selected: terpilih }}
-      style={({ pressed }) => [styles.chipLab, terpilih && styles.chipLabTerpilih, pressed && styles.ditekan]}>
-      <Text style={[styles.chipLabTeks, terpilih && styles.chipLabTeksTerpilih]}>{label}</Text>
-    </Pressable>
-  );
-}
 
 function useSekarang(): Date {
   const [sekarang, setSekarang] = useState(() => new Date());
@@ -235,16 +220,11 @@ export default function PetaScreen() {
           ) : null}
         </View>
         {labs.length > 0 ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-            {labs.map((lab) => (
-              <ChipLab
-                key={lab.id}
-                label={namaLabSingkat(lab.namaLab)}
-                terpilih={lab.id === labTerpilih}
-                onPress={() => setLabTerpilih(lab.id)}
-              />
-            ))}
-          </ScrollView>
+          <PilFilter
+            opsi={labs.map((lab) => ({ value: lab.id, label: namaLabSingkat(lab.namaLab) }))}
+            nilai={labTerpilih}
+            onPilih={setLabTerpilih}
+          />
         ) : null}
       </GlassCard>
 
@@ -295,26 +275,6 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 16,
     fontWeight: '700',
-  },
-  chips: {
-    gap: 6,
-  },
-  chipLab: {
-    backgroundColor: Palette.lavender,
-    borderRadius: 999,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-  },
-  chipLabTerpilih: {
-    backgroundColor: Palette.ink,
-  },
-  chipLabTeks: {
-    color: Palette.text,
-    fontSize: 13,
-    fontWeight: '500',
-  },
-  chipLabTeksTerpilih: {
-    color: '#FFFFFF',
   },
   ditekan: {
     opacity: 0.7,

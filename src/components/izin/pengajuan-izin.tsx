@@ -19,6 +19,7 @@ import { ExpandableCalendar, toDateString } from '@/components/expandable-calend
 import { IlustrasiKosong, IlustrasiSurat } from '@/components/ilustrasi';
 import { PopupKonfirmasi } from '@/components/matkul/popup-konfirmasi';
 import { PelacakPengajuan } from '@/components/pelacak-pengajuan';
+import { PilFilter } from '@/components/pil-filter';
 import { KategoriIzinBadge } from '@/components/status-kehadiran-badge';
 import { useToast } from '@/components/toast';
 import {
@@ -37,7 +38,7 @@ import { useLeaveRequests } from '@/hooks/use-leave-requests';
 import { useSessions } from '@/hooks/use-sessions';
 import { classifyLeaveReason, classifySentiment } from '@/services/ai';
 import { COLLECTIONS, getCompositeId } from '@/services/firebase';
-import type { LeaveRequest } from '@/types';
+import type { LeaveRequest, LeaveStatus } from '@/types';
 import { normalizeLeaveCategory } from '@/types';
 import { formatTanggal, formatTanggalSingkat } from '@/utils/format';
 import { BATAS_HARI_KEPUTUSAN_IZIN, masihBolehPutuskanIzin } from '@/utils/waktu-sesi';
@@ -58,6 +59,8 @@ export function PengajuanIzin() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const { tampilkanToast } = useToast();
   const [submitting, setSubmitting] = useState(false);
+  // Filter Riwayat Pengajuan (pil seperti pilihan lab di Peta).
+  const [filterRiwayat, setFilterRiwayat] = useState<'semua' | LeaveStatus>('semua');
 
   useEffect(() => {
     if (!currentUser) router.replace('/login' as Href);
@@ -205,6 +208,9 @@ export function PengajuanIzin() {
   const sortedHistory = [...myLeaves].sort((a, b) =>
     String(b.createdAt || '').localeCompare(String(a.createdAt || '')),
   );
+  const riwayatTampil =
+    filterRiwayat === 'semua' ? sortedHistory : sortedHistory.filter((lr) => lr.status === filterRiwayat);
+  const jumlahStatus = (st: LeaveStatus) => myLeaves.filter((lr) => lr.status === st).length;
 
   // SRS Sprint 4 Bab 2 poin 7 / QA no. 9: kolom alasan tidak boleh tertutup keyboard (Android juga).
   return (
@@ -252,14 +258,31 @@ export function PengajuanIzin() {
 
       <SectionTitle title="Riwayat Pengajuan" />
 
-      {sortedHistory.length === 0 ? (
+      {sortedHistory.length > 0 ? (
+        <PilFilter
+          opsi={[
+            { value: 'semua', label: 'Semua' },
+            { value: 'menunggu', label: 'Menunggu', jumlah: jumlahStatus('menunggu') },
+            { value: 'diterima', label: 'Diterima', jumlah: jumlahStatus('diterima') },
+            { value: 'ditolak', label: 'Ditolak', jumlah: jumlahStatus('ditolak') },
+          ]}
+          nilai={filterRiwayat}
+          onPilih={setFilterRiwayat}
+        />
+      ) : null}
+
+      {riwayatTampil.length === 0 ? (
         <GlassCard style={styles.emptyCard}>
           <IlustrasiKosong lebar={100} />
-          <Text style={styles.emptyText}>Belum ada pengajuan izin.</Text>
+          <Text style={styles.emptyText}>
+            {sortedHistory.length === 0
+              ? 'Belum ada pengajuan izin.'
+              : `Tidak ada pengajuan berstatus ${filterRiwayat}.`}
+          </Text>
         </GlassCard>
       ) : (
         <View style={{ gap: Spacing.two }}>
-          {sortedHistory.map((item) => (
+          {riwayatTampil.map((item) => (
             <IzinCard
               key={item.id}
               item={item}

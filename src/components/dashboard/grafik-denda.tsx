@@ -5,7 +5,8 @@ import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 
-import { Chip, formatRupiah, GlassCard } from '@/components/ui';
+import { PilFilter } from '@/components/pil-filter';
+import { formatRupiah, GlassCard } from '@/components/ui';
 import { Palette } from '@/constants/theme';
 
 import type { BatangDenda, Periode } from './data-dashboard';
@@ -43,19 +44,14 @@ export function GrafikDenda({
 
   return (
     <View style={{ gap: 10 }}>
-      <View style={styles.chips}>
-        {OPSI.map((o) => (
-          <Chip
-            key={o.nilai}
-            label={o.label}
-            selected={periode === o.nilai}
-            onPress={() => {
-              setDipilih(null);
-              onPeriode(o.nilai);
-            }}
-          />
-        ))}
-      </View>
+      <PilFilter
+        opsi={OPSI.map((o) => ({ value: o.nilai, label: o.label }))}
+        nilai={periode}
+        onPilih={(p) => {
+          setDipilih(null);
+          onPeriode(p);
+        }}
+      />
       <GlassCard style={{ gap: 10 }}>
         <View style={styles.atas}>
           <View>
