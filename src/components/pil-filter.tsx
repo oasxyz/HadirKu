@@ -1,10 +1,12 @@
-// Filter berbentuk segmen (PIC B — Annis, 30 Nov 2026), gaya persis segmen lab di panel Peta:
-// latar abu tipis, yang dipilih pil putih berbayang, teks hitam. Angka jumlah ditulis hitam tebal.
-// Dipakai untuk semua filter deretan pilihan — Peta (lab), Riwayat Pengajuan izin (status),
-// Pemeriksaan Izin (waktu), Dashboard (periode grafik denda, jenis riwayat).
-// Sengaja terpisah dari PilihSegmen (pilihan hitam, dipakai Bulk Import / Kelola Lab).
+// Dua bentuk filter (PIC B — Annis, 30 Nov 2026):
+// - FilterKotak: kotak angka ubin tebal untuk filter yang menyaring DAFTAR (Riwayat Pengajuan,
+//   Pemeriksaan Izin, Riwayat Dashboard; Tagihan/Catatan/Rekap/Bulk/Status Denda memakai
+//   KOTAK_FILTER_TEBAL yang sama).
+// - PilFilter: segmen seperti panel Peta untuk pilihan TANPA angka (lab di Peta, periode grafik
+//   denda). Sengaja terpisah dari PilihSegmen (pilihan hitam, dipakai Bulk Import / Kelola Lab).
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { KOTAK_FILTER_TEBAL } from '@/components/kotak-tebal';
 import { Palette } from '@/constants/theme';
 
 export type OpsiPil<T extends string> = { value: T; label: string; jumlah?: number };
@@ -82,4 +84,55 @@ const styles = StyleSheet.create({
     color: Palette.ink,
     fontWeight: '800',
   },
+});
+
+export type OpsiKotak<T extends string> = { value: T; label: string; jumlah: number; warna?: string };
+
+/**
+ * Filter kotak angka ubin tebal (keputusan 30 Nov 2026: semua filter daftar memakai gaya ini, sama
+ * dengan Tagihan, Catatan, Rekap, Bulk Import, Status Denda). Angka besar berwarna + label kecil;
+ * yang dipilih hitam; turun saat ditekan. `bisaKosong`: mengetuk kotak terpilih lagi membatalkan
+ * filter (onPilih(null)), seperti di Catatan.
+ */
+export function FilterKotak<T extends string>({
+  opsi,
+  nilai,
+  onPilih,
+  bisaKosong = false,
+}: {
+  opsi: OpsiKotak<T>[];
+  nilai: T | null;
+  onPilih: (value: T | null) => void;
+  bisaKosong?: boolean;
+}) {
+  return (
+    <View style={gayaKotak.baris}>
+      {opsi.map((o) => {
+        const terpilih = o.value === nilai;
+        return (
+          <Pressable
+            key={o.value}
+            onPress={() => onPilih(terpilih && bisaKosong ? null : o.value)}
+            accessibilityRole="button"
+            accessibilityState={{ selected: terpilih }}
+            accessibilityLabel={`${o.label} ${o.jumlah}, ketuk untuk menyaring`}
+            style={({ pressed }) => [gayaKotak.kotak, terpilih && gayaKotak.terpilih, pressed && gayaKotak.ditekan]}>
+            <Text style={[gayaKotak.angka, { color: terpilih ? '#FFFFFF' : (o.warna ?? Palette.ink) }]}>{o.jumlah}</Text>
+            <Text style={[gayaKotak.label, terpilih && { color: '#FFFFFF' }]} numberOfLines={1}>
+              {o.label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+const gayaKotak = StyleSheet.create({
+  baris: { flexDirection: 'row', gap: 8 },
+  kotak: KOTAK_FILTER_TEBAL.kotak,
+  terpilih: KOTAK_FILTER_TEBAL.terpilih,
+  ditekan: KOTAK_FILTER_TEBAL.ditekan,
+  angka: KOTAK_FILTER_TEBAL.angka,
+  label: KOTAK_FILTER_TEBAL.label,
 });

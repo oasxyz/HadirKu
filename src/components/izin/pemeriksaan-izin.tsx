@@ -24,7 +24,7 @@ import { usePraktikanList } from "@/hooks/use-users";
 import { useLeaveRequests } from "@/hooks/use-leave-requests";
 import { kirimNotifikasi, pesanIzinDiputuskan, pesanTagihanDibatalkan } from "@/services/notifications";
 import { classifySentiment } from "@/services/ai";
-import { PilFilter } from "@/components/pil-filter";
+import { FilterKotak } from "@/components/pil-filter";
 import { putuskanIzin } from "@/components/izin/putuskan-izin";
 import { KategoriIzinBadge } from "@/components/status-kehadiran-badge";
 import { IlustrasiKosong, IlustrasiSurat } from "@/components/ilustrasi";
@@ -136,16 +136,19 @@ export function PemeriksaanIzin() {
   const todayLocalKey = toLocalDateKey(now);
   const oneWeekAgoMs = now.getTime() - 7 * 24 * 60 * 60 * 1000;
 
-  const filteredRequests = assistantRequests.filter((req) => {
-    if (filter === "hari_ini") {
+  const cocokFilter = (req: (typeof assistantRequests)[number], f: FilterWaktu) => {
+    if (f === "hari_ini") {
       return getLocalDateKeyFromIso(req.createdAt) === todayLocalKey;
     }
-    if (filter === "minggu_ini") {
+    if (f === "minggu_ini") {
       const createdMs = new Date(req.createdAt).getTime();
       return !Number.isNaN(createdMs) && createdMs >= oneWeekAgoMs;
     }
     return true;
-  });
+  };
+  const filteredRequests = assistantRequests.filter((req) => cocokFilter(req, filter));
+  // Jumlah pengajuan di tiap pilihan filter (angka hitam di segmen, sama dengan Riwayat Pengajuan).
+  const jumlahFilter = (f: FilterWaktu) => assistantRequests.filter((req) => cocokFilter(req, f)).length;
 
   // 3. Group by Local Date
   const grouped = filteredRequests.reduce(
@@ -276,14 +279,14 @@ export function PemeriksaanIzin() {
       </View>
 
       <View style={styles.filterContainer}>
-        <PilFilter
+        <FilterKotak
           opsi={[
-            { value: "hari_ini", label: "Hari ini" },
-            { value: "minggu_ini", label: "Minggu ini" },
-            { value: "semua", label: "Semua" },
+            { value: "hari_ini", label: "Hari ini", jumlah: jumlahFilter("hari_ini") },
+            { value: "minggu_ini", label: "Minggu ini", jumlah: jumlahFilter("minggu_ini") },
+            { value: "semua", label: "Semua", jumlah: jumlahFilter("semua") },
           ]}
           nilai={filter}
-          onPilih={setFilter}
+          onPilih={(v) => v && setFilter(v)}
         />
       </View>
 

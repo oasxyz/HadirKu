@@ -19,7 +19,7 @@ import { PelacakPengajuan } from '@/components/pelacak-pengajuan';
 import { LembarBawah } from '@/components/dashboard/lembar-bawah';
 import { Isian, PesanGalat, ProgresIsian } from '@/components/kelola/bagian-kelola';
 import { UbinPilihan } from '@/components/matkul/lembar-matkul';
-import { PilFilter } from '@/components/pil-filter';
+import { FilterKotak } from '@/components/pil-filter';
 import { KategoriIzinBadge } from '@/components/status-kehadiran-badge';
 import { useToast } from '@/components/toast';
 import {
@@ -60,7 +60,7 @@ export function PengajuanIzin() {
   const { tampilkanToast } = useToast();
   const [submitting, setSubmitting] = useState(false);
   // Filter Riwayat Pengajuan (pil seperti pilihan lab di Peta).
-  const [filterRiwayat, setFilterRiwayat] = useState<'semua' | LeaveStatus>('semua');
+  const [filterRiwayat, setFilterRiwayat] = useState<LeaveStatus | null>(null);
 
   useEffect(() => {
     if (!currentUser) router.replace('/login' as Href);
@@ -209,7 +209,7 @@ export function PengajuanIzin() {
     String(b.createdAt || '').localeCompare(String(a.createdAt || '')),
   );
   const riwayatTampil =
-    filterRiwayat === 'semua' ? sortedHistory : sortedHistory.filter((lr) => lr.status === filterRiwayat);
+    filterRiwayat === null ? sortedHistory : sortedHistory.filter((lr) => lr.status === filterRiwayat);
   const jumlahStatus = (st: LeaveStatus) => myLeaves.filter((lr) => lr.status === st).length;
 
   // SRS Sprint 4 Bab 2 poin 7 / QA no. 9: kolom alasan tidak boleh tertutup keyboard (Android juga).
@@ -256,18 +256,32 @@ export function PengajuanIzin() {
         <IlustrasiSurat lebar={92} />
       </View>
 
-      <SectionTitle title="Riwayat Pengajuan" />
+      <SectionTitle
+        title={filterRiwayat ? `Pengajuan ${LABEL_STATUS_IZIN[filterRiwayat]}` : 'Riwayat Pengajuan'}
+        right={
+          filterRiwayat ? (
+            <Pressable
+              onPress={() => setFilterRiwayat(null)}
+              hitSlop={8}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.resetFilter, pressed && { opacity: 0.75 }]}>
+              <Text style={styles.resetFilterTeks}>Tampilkan semua</Text>
+            </Pressable>
+          ) : undefined
+        }
+      />
 
+      {/* Filter kotak angka ubin, sama dengan Tagihan / Catatan; ketuk lagi untuk membatalkan. */}
       {sortedHistory.length > 0 ? (
-        <PilFilter
+        <FilterKotak
           opsi={[
-            { value: 'semua', label: 'Semua' },
-            { value: 'menunggu', label: 'Menunggu', jumlah: jumlahStatus('menunggu') },
-            { value: 'diterima', label: 'Diterima', jumlah: jumlahStatus('diterima') },
-            { value: 'ditolak', label: 'Ditolak', jumlah: jumlahStatus('ditolak') },
+            { value: 'menunggu', label: 'Menunggu', jumlah: jumlahStatus('menunggu'), warna: Palette.textSecondary },
+            { value: 'diterima', label: 'Diterima', jumlah: jumlahStatus('diterima'), warna: Palette.primary },
+            { value: 'ditolak', label: 'Ditolak', jumlah: jumlahStatus('ditolak'), warna: Palette.ink },
           ]}
           nilai={filterRiwayat}
           onPilih={setFilterRiwayat}
+          bisaKosong
         />
       ) : null}
 
@@ -277,7 +291,7 @@ export function PengajuanIzin() {
           <Text style={styles.emptyText}>
             {sortedHistory.length === 0
               ? 'Belum ada pengajuan izin.'
-              : `Tidak ada pengajuan berstatus ${filterRiwayat}.`}
+              : `Tidak ada pengajuan berstatus ${filterRiwayat ? LABEL_STATUS_IZIN[filterRiwayat].toLowerCase() : ''}.`}
           </Text>
         </GlassCard>
       ) : (
@@ -446,7 +460,11 @@ function IzinCard({
   );
 }
 
+const LABEL_STATUS_IZIN: Record<LeaveStatus, string> = { menunggu: 'Menunggu', diterima: 'Diterima', ditolak: 'Ditolak' };
+
 const styles = StyleSheet.create({
+  resetFilter: { backgroundColor: Palette.lavender, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
+  resetFilterTeks: { color: Palette.text, fontSize: 12, fontWeight: '700' },
   lembarIsi: { gap: 12 },
   blok: { color: Palette.textSecondary, fontSize: 13, fontWeight: '700', marginTop: 4 },
   isianAlasan: { minHeight: 110, paddingTop: 14 },

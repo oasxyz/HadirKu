@@ -2,7 +2,7 @@
 // Riwayat Pembayaran (10 pembayaran lunas terakhir) di tab Riwayat Dashboard Aslab.
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { PilFilter } from '@/components/pil-filter';
+import { FilterKotak } from '@/components/pil-filter';
 import { formatRupiah } from '@/components/ui';
 import { Palette } from '@/constants/theme';
 import type { Fine, Payment, Session, User } from '@/types';
@@ -83,13 +83,13 @@ export function RiwayatDashboard({
 }) {
   return (
     <View style={{ gap: 10 }}>
-      <PilFilter
+      <FilterKotak
         opsi={[
-          { value: 'kegiatan', label: 'Kegiatan' },
-          { value: 'pembayaran', label: 'Pembayaran' },
+          { value: 'kegiatan', label: 'Kegiatan', jumlah: kegiatan.length },
+          { value: 'pembayaran', label: 'Pembayaran', jumlah: pembayaran.length },
         ]}
         nilai={jenis}
-        onPilih={onJenis}
+        onPilih={(v) => v && onJenis(v)}
       />
 
       {jenis === 'kegiatan' ? (
