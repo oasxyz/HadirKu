@@ -460,62 +460,63 @@ function SessionFinesCard({
           {filter ? 'Tidak ada denda dengan status ini.' : 'Belum ada presensi atau denda pada sesi ini.'}
         </Text>
       ) : (
-        <View style={{ gap: 8 }}>
-          {tampil.map((row) => {
+        // Daftar ringkas: satu kartu, baris dipisah garis tipis. Ketuk baris → Detail Tagihan;
+        // "Batalkan" berupa tautan kecil di samping status (audit 30 Nov 2026: hemat tempat).
+        <View style={styles.dendaDaftar}>
+          {tampil.map((row, i) => {
             const fine = row.fine;
             const meta = fine ? STATUS_DENDA[fine.status] : null;
+            const bisaBatal = Boolean(fine && onBatal && dendaBisaDibatalkan(fine.status));
+            // Tiga baris memakai lebar penuh: nama & nominal, keterangan, lalu status & Batalkan.
             const isi = (
-              <>
-                <View style={{ flex: 1, gap: 2 }}>
+              <View style={{ flex: 1, gap: 3 }}>
+                <View style={styles.dendaAtas}>
                   <Text style={styles.dendaNama} numberOfLines={1}>
                     {row.nama}
                   </Text>
-                  <Text style={styles.dendaKet} numberOfLines={1}>
-                    {row.nim ? `${row.nim} · ` : ''}
-                    {fine ? keteranganDenda(fine) : 'Hadir tepat waktu'}
-                  </Text>
-                </View>
-                {fine && meta ? (
-                  <View style={{ alignItems: 'flex-end', gap: 2 }}>
+                  {fine ? (
                     <Text style={[styles.dendaNominal, fine.status === 'cancelled' && styles.coret]}>
                       {formatRupiah(fine.nominal)}
                     </Text>
-                    <Text style={[styles.dendaStatus, { color: meta.warna }]}>{meta.label}</Text>
-                  </View>
-                ) : (
-                  <Text style={styles.dendaTanpa}>Tanpa denda</Text>
-                )}
-              </>
-            );
-            return (
-              <View key={row.userId} style={{ gap: 4 }}>
-                {fine ? (
-                  // Ketuk baris → Detail Tagihan (mode pemantauan staf).
-                  <Pressable
-                    onPress={() => router.push({ pathname: '/tagihan/[fineId]', params: { fineId: fine.id } })}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Detail tagihan ${row.nama}`}
-                    style={({ pressed }) => [styles.dendaBaris, styles.dendaBarisAda, pressed && styles.ditekan]}>
-                    {isi}
-                  </Pressable>
-                ) : (
-                  <View style={styles.dendaBaris}>{isi}</View>
-                )}
-                {fine && onBatal && dendaBisaDibatalkan(fine.status) ? (
-                  <Pressable
-                    onPress={() => onBatal(fine, row.nama)}
-                    hitSlop={6}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Batalkan denda ${row.nama}`}
-                    style={styles.batalBaris}>
-                    <Text style={styles.batalTeks}>Batalkan denda</Text>
-                  </Pressable>
-                ) : fine?.status === 'processing' ? (
-                  // Keputusan PM 30 Nov 2026: tidak bisa dibatalkan saat praktikan sedang membayar.
-                  <View style={styles.batalBaris}>
-                    <Text style={styles.batalTeksMati}>Sedang dibayar, belum bisa dibatalkan</Text>
+                  ) : (
+                    <Text style={styles.dendaTanpa}>Tanpa denda</Text>
+                  )}
+                </View>
+                <Text style={styles.dendaKet} numberOfLines={1}>
+                  {row.nim ? `${row.nim} · ` : ''}
+                  {fine ? keteranganDenda(fine) : 'Hadir tepat waktu'}
+                </Text>
+                {fine && meta ? (
+                  <View style={styles.dendaAtas}>
+                    <Text style={[styles.dendaStatus, { color: meta.warna }]}>
+                      {fine.status === 'processing' ? 'Sedang dibayar' : meta.label}
+                    </Text>
+                    {bisaBatal ? (
+                      <Pressable
+                        onPress={() => onBatal?.(fine, row.nama)}
+                        hitSlop={8}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Batalkan denda ${row.nama}`}>
+                        <Text style={styles.batalTautan}>Batalkan denda</Text>
+                      </Pressable>
+                    ) : null}
                   </View>
                 ) : null}
+              </View>
+            );
+            const gayaBaris = [styles.dendaBarisRingkas, i > 0 && styles.dendaGaris];
+            return fine ? (
+              <Pressable
+                key={row.userId}
+                onPress={() => router.push({ pathname: '/tagihan/[fineId]', params: { fineId: fine.id } })}
+                accessibilityRole="button"
+                accessibilityLabel={`Detail tagihan ${row.nama}`}
+                style={({ pressed }) => [...gayaBaris, pressed && styles.barisDitekan]}>
+                {isi}
+              </Pressable>
+            ) : (
+              <View key={row.userId} style={gayaBaris}>
+                {isi}
               </View>
             );
           })}
@@ -582,8 +583,20 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
   },
   dendaBarisAda: { backgroundColor: '#FFFFFF' },
+  dendaDaftar: {
+    backgroundColor: '#FFFFFF',
+    borderColor: Palette.border,
+    borderRadius: 18,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  dendaBarisRingkas: { flexDirection: 'row', paddingHorizontal: 14, paddingVertical: 12 },
+  dendaGaris: { borderTopColor: Palette.border, borderTopWidth: 1 },
+  barisDitekan: { backgroundColor: '#F7F6FB' },
+  dendaAtas: { alignItems: 'center', flexDirection: 'row', gap: 10, justifyContent: 'space-between' },
+  batalTautan: { color: Palette.text, fontSize: 11.5, fontWeight: '700', textDecorationLine: 'underline' },
   ditekan: { transform: [{ scale: 0.98 }] },
-  dendaNama: { color: Palette.text, fontSize: 14, fontWeight: '700' },
+  dendaNama: { color: Palette.text, flexShrink: 1, fontSize: 14, fontWeight: '700' },
   dendaKet: { color: Palette.textSecondary, fontSize: 11.5 },
   dendaNominal: { color: Palette.text, fontSize: 13.5, fontWeight: '700' },
   coret: { color: Palette.textMuted, textDecorationLine: 'line-through' },
