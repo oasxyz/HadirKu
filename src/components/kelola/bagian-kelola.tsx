@@ -159,7 +159,7 @@ export function Isian({ label, galat = false, ...props }: TextInputProps & { lab
       <Text style={[styles.isianLabel, galat && { color: Palette.danger }]}>{label}</Text>
       {/* Garis, bibir, dan latar di View pembungkus; TextInput polos di dalamnya. Di Android,
           boxShadow pada TextInput mengganti latar bawaannya sehingga padding kiri hilang. */}
-      <View style={[styles.bingkai, fokus && styles.isianFokus, galat && styles.isianGalat]}>
+      <View style={[styles.bingkai, props.multiline && styles.bingkaiBanyakBaris, fokus && styles.isianFokus, galat && styles.isianGalat]}>
         <TextInput
           placeholderTextColor={Palette.textMuted}
           {...props}
@@ -462,6 +462,8 @@ const styles = StyleSheet.create({
     marginBottom: 3,
     overflow: 'hidden',
   },
+  // Isian banyak baris (mis. alasan izin): sudut kotak biasa, bukan pil.
+  bingkaiBanyakBaris: { borderRadius: 18 },
   isian: {
     color: Palette.text,
     fontSize: 15,
