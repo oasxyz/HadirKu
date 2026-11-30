@@ -1,7 +1,9 @@
-// Kotak label gaya ubin tebal (PIC B — Annis, 30 Nov 2026): satu gaya untuk semua status & label
-// kecil di aplikasi — status sesi, status kehadiran, kategori izin, status pengajuan, dan Badge
-// umum. Latar lembut + teks senada + garis tepi + bibir bawah 2px, sama dengan tombol & ubin di
-// pop up dan Matkul & Kelas. Warna mengikuti palet tim (magenta, lilac, lavender, hitam, abu, putih).
+// Label status (PIC B — Annis, 30 Nov 2026): satu gaya untuk semua status & label kecil di aplikasi —
+// status sesi, status kehadiran, kategori izin, status pengajuan, dan Badge umum.
+// Aturan tampilan: yang berbibir (ubin tebal) bisa ditekan, yang datar hanya keterangan. Karena label
+// ini tidak bisa ditekan, bentuknya DATAR: latar lembut + teks senada, tanpa garis tepi dan bibir.
+// Kotak yang bisa ditekan (filter angka) memakai KOTAK_FILTER_TEBAL di bawah.
+// Warna mengikuti palet tim (magenta, lilac, lavender, hitam, abu, putih).
 import { StyleSheet, Text, View } from 'react-native';
 
 import { Palette } from '@/constants/theme';
@@ -34,7 +36,9 @@ export function KotakTebal({
       style={[
         styles.kotak,
         kecil && styles.kotakKecil,
-        { backgroundColor: g.latar, borderColor: g.tepi, boxShadow: `0 2px 0 ${g.bibir}` },
+        // Putih memakai garis tipis supaya tetap terlihat di atas kartu putih.
+        { backgroundColor: g.latar },
+        nada === 'putih' && { borderColor: g.tepi, borderWidth: 1 },
       ]}>
       <Text style={[styles.teks, kecil && styles.teksKecil, { color: g.teks }]} numberOfLines={1}>
         {label}
@@ -46,14 +50,12 @@ export function KotakTebal({
 const styles = StyleSheet.create({
   kotak: {
     alignSelf: 'flex-start',
-    borderRadius: 9,
-    borderWidth: 1.5,
-    marginBottom: 2,
+    borderRadius: 8,
     paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingVertical: 5,
   },
   kotakKecil: {
-    borderRadius: 8,
+    borderRadius: 7,
     paddingHorizontal: 8,
     paddingVertical: 3,
   },
