@@ -18,6 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import DateTimePickerModal from 'react-native-modal-datetime-picker'; // Tambahkan ini di package.json jika belum ada
 
 import { gradientStyle } from '@/components/screen-background';
+import { KotakTebal, type NadaKotak } from '@/components/kotak-tebal';
 import { Palette } from '@/constants/theme';
 
 export type IconName = keyof typeof Ionicons.glyphMap;
@@ -141,34 +142,20 @@ export function Avatar({ nama, size = 48 }: { nama: string; size?: number }) {
 // Sprint 3: BadgeTone disesuaikan dengan kebutuhan semantik baru
 export type BadgeTone = 'primary' | 'dark' | 'muted' | 'outline' | 'info' | 'warning' | 'danger';
 
-const BADGE_BACKGROUND: Record<BadgeTone, string> = {
-  primary: Palette.primary,
-  dark: Palette.ink,
-  info: Palette.infoMuted,
-  warning: Palette.warningMuted,
-  danger: Palette.ink,
-  muted: '#B9B5C6',
-  outline: '#FFFFFF',
-};
-
-const BADGE_TEXT_COLOR: Record<BadgeTone, string> = {
-  primary: '#FFFFFF',
-  dark: '#FFFFFF',
-  info: Palette.ink,
-  warning: Palette.warning,
+// Badge umum memakai gaya ubin tebal yang sama dengan semua label status (kotak-tebal.tsx).
+const NADA_BADGE: Record<BadgeTone, NadaKotak> = {
+  primary: 'magenta',
+  dark: 'hitam',
   // Aturan warna seragam: status "bahaya" (Alpha, Ditolak, Di Luar Radius) tampil hitam.
-  danger: '#FFFFFF',
-  muted: '#FFFFFF',
-  outline: Palette.ink,
+  danger: 'hitam',
+  info: 'lavender',
+  warning: 'lilac',
+  muted: 'abu',
+  outline: 'putih',
 };
 
-export function Badge({ label, tone }: { label: string; tone: BadgeTone }) {
-  const outline = tone === 'outline';
-  return (
-    <View style={[styles.badge, { backgroundColor: BADGE_BACKGROUND[tone] }, outline && styles.badgeOutline]}>
-      <Text style={[styles.badgeText, { color: BADGE_TEXT_COLOR[tone] }]}>{label}</Text>
-    </View>
-  );
+export function Badge({ label, tone, kecil = false }: { label: string; tone: BadgeTone; kecil?: boolean }) {
+  return <KotakTebal label={label} nada={NADA_BADGE[tone]} kecil={kecil} />;
 }
 
 export function ListRow({ icon, tint, title, subtitle, right, onPress }: { icon?: IconName; tint?: number; title: string; subtitle?: string; right?: React.ReactNode; onPress?: () => void }) {
@@ -510,9 +497,6 @@ const styles = StyleSheet.create({
   iconCircle: { alignItems: 'center', borderColor: 'rgba(255, 255, 255, 0.9)', borderRadius: 999, borderWidth: 2, justifyContent: 'center' },
   avatar: { alignItems: 'center', backgroundColor: '#F6D9EF', borderColor: '#FFFFFF', borderRadius: 999, borderWidth: 2, boxShadow: shadow, justifyContent: 'center' },
   avatarText: { color: '#A3148F', fontWeight: '700' },
-  badge: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
-  badgeText: { fontSize: 10, fontWeight: '700' },
-  badgeOutline: { borderColor: 'rgba(110, 90, 150, 0.3)', borderWidth: 1, paddingVertical: 4 },
   listRowPlain: { paddingLeft: 24, paddingVertical: 13 },
   illustration: { alignItems: 'center', backgroundColor: Palette.lavender, borderRadius: 999, height: 76, justifyContent: 'center', width: 76 },
   digits: { flexDirection: 'row', gap: 8, justifyContent: 'center' },

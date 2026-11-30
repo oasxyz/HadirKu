@@ -24,21 +24,9 @@ import {
 import { StatusBadge } from '@/components/status-badge';
 import { Badge, GlassCard } from '@/components/ui';
 import { Palette } from '@/constants/theme';
-import type { Attendance, Role, Session, SessionStatus } from '@/types';
+import type { Attendance, Role, Session } from '@/types';
 import { formatRentangJam, formatTanggal } from '@/utils/format';
 import { isStafLab } from '@/types';
-
-// Label status versi pendek supaya baris jadwal muat satu baris (warna sama dengan StatusBadge).
-const LABEL_STATUS_SINGKAT: Record<SessionStatus, string> = {
-  belum_dibuka: 'Belum',
-  dibuka: 'Dibuka',
-  ditutup: 'Selesai',
-};
-const WARNA_STATUS_SINGKAT: Record<SessionStatus, string> = {
-  belum_dibuka: Palette.textMuted,
-  dibuka: Palette.primary,
-  ditutup: Palette.ink,
-};
 
 function tanggalHariIni(sekarang: Date): string {
   const y = sekarang.getFullYear();
@@ -282,15 +270,7 @@ export function PanelLab({
                         </Text>
                       ) : null}
                     </View>
-                    <View
-                      style={[
-                        styles.kotakStatus,
-                        { backgroundColor: WARNA_STATUS_SINGKAT[baris.session.status] },
-                      ]}>
-                      <Text style={styles.kotakStatusTeks}>
-                        {LABEL_STATUS_SINGKAT[baris.session.status]}
-                      </Text>
-                    </View>
+                    <StatusBadge status={baris.session.status} singkat />
                   </View>
                 ),
               )
@@ -420,16 +400,6 @@ const styles = StyleSheet.create({
   jadwalToggle: {
     color: Palette.text,
     fontSize: 12,
-    fontWeight: '700',
-  },
-  kotakStatus: {
-    borderRadius: 8,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-  },
-  kotakStatusTeks: {
-    color: '#FFFFFF',
-    fontSize: 10,
     fontWeight: '700',
   },
   jadwalRow: {

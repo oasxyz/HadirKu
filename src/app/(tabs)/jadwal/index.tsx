@@ -7,6 +7,7 @@ import { ExpandableCalendar } from '@/components/expandable-calendar';
 import { PilihSegmen } from '@/components/kelola/bagian-kelola';
 import { IlustrasiKosong, IlustrasiLaptop, IlustrasiMenunggu } from '@/components/ilustrasi';
 import { KartuKosong } from '@/components/kartu-kosong';
+import { KotakTebal } from '@/components/kotak-tebal';
 import { StatusBadge } from '@/components/status-badge';
 import { useTur, type IdTargetTur } from '@/components/tur/tur-context';
 import {
@@ -229,13 +230,9 @@ export default function BerandaJadwalScreen() {
                     </Text>
                   </View>
                   {isAktif ? (
-                    <View style={styles.liveTag}>
-                      <Text style={styles.liveTagText}>Dibuka</Text>
-                    </View>
+                    <KotakTebal label="Dibuka" nada="magenta" kecil />
                   ) : isLewat ? (
-                    <View style={styles.pastTag}>
-                      <Text style={styles.liveTagText}>Selesai</Text>
-                    </View>
+                    <KotakTebal label="Selesai" nada="abu" kecil />
                   ) : (
                     <Ionicons name="chevron-forward" size={16} color={Palette.textMuted} />
                   )}
@@ -498,22 +495,5 @@ const styles = StyleSheet.create({
   timelineSub: {
     color: Palette.textMuted,
     fontSize: 11,
-  },
-  liveTag: {
-    backgroundColor: Palette.primary,
-    borderRadius: 8,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-  },
-  liveTagText: {
-    color: '#FFFFFF',
-    fontSize: 10,
-    fontWeight: '700',
-  },
-  pastTag: {
-    backgroundColor: Palette.textMuted,
-    borderRadius: 8,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
   },
 });

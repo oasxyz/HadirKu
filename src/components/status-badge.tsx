@@ -1,9 +1,5 @@
-// Kotak status sesi gaya ubin tebal (sama dengan tombol & ubin pop up / Matkul & Kelas):
-// latar lembut, teks warna senada, garis tepi, dan bibir bawah 2px. "Sudah ditutup" tetap hitam
-// pekat supaya tegas. Dipakai di Beranda, Detail Sesi, Presensi, Rekap, dan Peta.
-import { StyleSheet, Text, View } from 'react-native';
-
-import { Palette } from '@/constants/theme';
+// Kotak status sesi (Beranda, Detail Sesi, Presensi, Rekap, Peta) memakai gaya ubin tebal bersama.
+import { KotakTebal, type NadaKotak } from '@/components/kotak-tebal';
 import type { SessionStatus } from '@/types';
 
 const LABELS: Record<SessionStatus, string> = {
@@ -12,36 +8,25 @@ const LABELS: Record<SessionStatus, string> = {
   ditutup: 'Sudah ditutup',
 };
 
-const GAYA: Record<SessionStatus, { latar: string; teks: string; tepi: string; bibir: string }> = {
-  belum_dibuka: { latar: '#F3EFF8', teks: Palette.textSecondary, tepi: '#E2DAEC', bibir: '#E2DAEC' },
-  dibuka: { latar: '#FDE8FA', teks: '#A8129A', tepi: '#F4BDEC', bibir: '#F4BDEC' },
-  ditutup: { latar: Palette.ink, teks: '#FFFFFF', tepi: Palette.ink, bibir: '#000000' },
+/** Label pendek untuk baris daftar (timeline Beranda, jadwal lab di Peta). */
+export const LABEL_STATUS_SESI_SINGKAT: Record<SessionStatus, string> = {
+  belum_dibuka: 'Belum',
+  dibuka: 'Dibuka',
+  ditutup: 'Selesai',
 };
 
-export function StatusBadge({ status }: { status: SessionStatus }) {
-  const g = GAYA[status];
+export const NADA_STATUS_SESI: Record<SessionStatus, NadaKotak> = {
+  belum_dibuka: 'abu',
+  dibuka: 'magenta',
+  ditutup: 'hitam',
+};
+
+export function StatusBadge({ status, singkat = false }: { status: SessionStatus; singkat?: boolean }) {
   return (
-    <View
-      style={[
-        styles.kotak,
-        { backgroundColor: g.latar, borderColor: g.tepi, boxShadow: `0 2px 0 ${g.bibir}` },
-      ]}>
-      <Text style={[styles.teks, { color: g.teks }]}>{LABELS[status]}</Text>
-    </View>
+    <KotakTebal
+      label={singkat ? LABEL_STATUS_SESI_SINGKAT[status] : LABELS[status]}
+      nada={NADA_STATUS_SESI[status]}
+      kecil={singkat}
+    />
   );
 }
-
-const styles = StyleSheet.create({
-  kotak: {
-    alignSelf: 'flex-start',
-    borderRadius: 9,
-    borderWidth: 1.5,
-    marginBottom: 2,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-  },
-  teks: {
-    fontSize: 12,
-    fontWeight: '700',
-  },
-});
