@@ -118,7 +118,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     color: Palette.text,
     fontSize: 15,
-    paddingHorizontal: 16,
+    paddingHorizontal: 20,
     paddingVertical: 12,
   },
   galat: { color: Palette.danger, fontSize: 12 },

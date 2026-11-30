@@ -4,7 +4,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Keyboard, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Palette } from '@/constants/theme';
@@ -113,15 +113,44 @@ function IsiLembar({
   );
 }
 
-function Baris({ judul, sub }: { judul: string; sub: string }) {
+/** Titik magenta berdenyut, penanda "sedang mengajar". Diam bila Kurangi gerakan aktif. */
+function TitikHidup() {
+  const kurangiGerak = useReducedMotion();
+  const denyut = useSharedValue(0);
+  useEffect(() => {
+    if (kurangiGerak) return;
+    denyut.set(withRepeat(withTiming(1, { duration: 1100, easing: Easing.out(Easing.quad) }), -1, false));
+  }, [denyut, kurangiGerak]);
+  const gayaCincin = useAnimatedStyle(() => ({
+    opacity: 1 - denyut.get(),
+    transform: [{ scale: 1 + denyut.get() * 1.4 }],
+  }));
   return (
-    <View style={styles.baris}>
-      <Text style={styles.barisJudul} numberOfLines={1}>
-        {judul}
-      </Text>
-      <Text style={styles.barisSub} numberOfLines={2}>
-        {sub}
-      </Text>
+    <View style={styles.titikWadah}>
+      <Animated.View style={[styles.titikCincin, gayaCincin]} />
+      <View style={styles.titik} />
+    </View>
+  );
+}
+
+/** Satu asprak: ubin tebal seperti ubin asprak di lembar kelas Matkul & Kelas. */
+function Baris({ judul, sub, mengajar }: { judul: string; sub: string; mengajar: boolean }) {
+  return (
+    <View style={[styles.baris, mengajar && styles.barisMengajar]} accessible accessibilityLabel={`${judul}. ${sub}`}>
+      <View style={{ flex: 1, gap: 1 }}>
+        <Text style={styles.barisJudul} numberOfLines={1}>
+          {judul}
+        </Text>
+        <Text style={styles.barisSub} numberOfLines={2}>
+          {sub}
+        </Text>
+      </View>
+      {mengajar ? (
+        <View style={styles.status}>
+          <TitikHidup />
+          <Text style={styles.statusTeks}>Mengajar</Text>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -142,19 +171,24 @@ export function LembarAsprak({
       terbuka={terbuka}
       onTutup={onTutup}
       judul="Asprak"
-      sub={`${daftar.length} asprak · ${mengajar.length} sedang mengajar`}>
-      {daftar.length === 0 ? <Text style={styles.kosong}>Belum ada akun asprak.</Text> : null}
-      {mengajar.length > 0 ? <Text style={styles.blok}>Sedang mengajar</Text> : null}
-      {mengajar.map((d) => (
-        <Baris key={d.user.id} judul={d.user.nama} sub={d.keterangan} />
-      ))}
-      {lainnya.length > 0 ? <Text style={styles.blok}>Lainnya</Text> : null}
-      {lainnya.map((d) => (
-        <Baris key={d.user.id} judul={d.user.nama} sub={d.keterangan} />
-      ))}
+      sub={`${mengajar.length} sedang mengajar · ${lainnya.length} lainnya`}
+      lencana={String(daftar.length)}>
+      <View style={{ gap: 10 }}>
+        {daftar.length === 0 ? <Text style={styles.kosong}>Belum ada akun asprak.</Text> : null}
+        {mengajar.length > 0 ? <Text style={styles.blok}>Sedang mengajar</Text> : null}
+        {mengajar.map((d) => (
+          <Baris key={d.user.id} judul={d.user.nama} sub={d.keterangan} mengajar />
+        ))}
+        {lainnya.length > 0 ? <Text style={styles.blok}>Lainnya</Text> : null}
+        {lainnya.map((d) => (
+          <Baris key={d.user.id} judul={d.user.nama} sub={d.keterangan} mengajar={false} />
+        ))}
+      </View>
     </LembarBawah>
   );
 }
+
+const GARIS = '#E2DCEB';
 
 const styles = StyleSheet.create({
   lencana: {
@@ -197,17 +231,28 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     width: 36,
   },
-  blok: { color: Palette.text, fontSize: 14, fontWeight: '700', marginTop: 6 },
+  blok: { color: Palette.textSecondary, fontSize: 13, fontWeight: '700', marginTop: 6 },
   kosong: { color: Palette.textMuted, fontSize: 13 },
   baris: {
+    alignItems: 'center',
     backgroundColor: '#FFFFFF',
-    borderColor: Palette.border,
+    borderColor: GARIS,
     borderRadius: 18,
-    borderWidth: 1,
-    gap: 2,
+    borderWidth: 2,
+    boxShadow: `0 3px 0 ${GARIS}`,
+    flexDirection: 'row',
+    gap: 10,
+    marginBottom: 3,
+    minHeight: 58,
     paddingHorizontal: 16,
-    paddingVertical: 11,
+    paddingVertical: 10,
   },
+  barisMengajar: { borderColor: Palette.ink, boxShadow: `0 3px 0 ${Palette.ink}` },
   barisJudul: { color: Palette.text, fontSize: 14, fontWeight: '700' },
-  barisSub: { color: Palette.textMuted, fontSize: 12 },
+  barisSub: { color: Palette.textMuted, fontSize: 11.5 },
+  status: { alignItems: 'center', flexDirection: 'row', gap: 7 },
+  statusTeks: { color: Palette.primary, fontSize: 11.5, fontWeight: '700' },
+  titikWadah: { alignItems: 'center', height: 10, justifyContent: 'center', width: 10 },
+  titik: { backgroundColor: Palette.primary, borderRadius: 5, height: 8, width: 8 },
+  titikCincin: { backgroundColor: Palette.primary, borderRadius: 5, height: 8, position: 'absolute', width: 8 },
 });

@@ -157,19 +157,23 @@ export function Isian({ label, galat = false, ...props }: TextInputProps & { lab
   return (
     <View style={styles.isianKolom}>
       <Text style={[styles.isianLabel, galat && { color: Palette.danger }]}>{label}</Text>
-      <TextInput
-        placeholderTextColor={Palette.textMuted}
-        {...props}
-        onFocus={(e) => {
-          setFokus(true);
-          props.onFocus?.(e);
-        }}
-        onBlur={(e) => {
-          setFokus(false);
-          props.onBlur?.(e);
-        }}
-        style={[styles.isian, fokus && styles.isianFokus, galat && styles.isianGalat, props.style]}
-      />
+      {/* Garis, bibir, dan latar di View pembungkus; TextInput polos di dalamnya. Di Android,
+          boxShadow pada TextInput mengganti latar bawaannya sehingga padding kiri hilang. */}
+      <View style={[styles.bingkai, fokus && styles.isianFokus, galat && styles.isianGalat]}>
+        <TextInput
+          placeholderTextColor={Palette.textMuted}
+          {...props}
+          onFocus={(e) => {
+            setFokus(true);
+            props.onFocus?.(e);
+          }}
+          onBlur={(e) => {
+            setFokus(false);
+            props.onBlur?.(e);
+          }}
+          style={[styles.isian, props.style]}
+        />
+      </View>
     </View>
   );
 }
@@ -243,13 +247,15 @@ export function Stepper({
         </Text>
       </Pressable>
       <Animated.View style={[{ flex: 1 }, gayaAngka]}>
-        <TextInput
-          value={nilai}
-          onChangeText={onUbah}
-          keyboardType="number-pad"
-          maxLength={3}
-          style={[styles.isian, styles.stepAngka]}
-        />
+        <View style={styles.bingkai}>
+          <TextInput
+            value={nilai}
+            onChangeText={onUbah}
+            keyboardType="number-pad"
+            maxLength={3}
+            style={[styles.isian, styles.stepAngka]}
+          />
+        </View>
       </Animated.View>
       <Pressable
         onPress={() => geser(1)}
@@ -447,17 +453,20 @@ const styles = StyleSheet.create({
   isianKolom: { flex: 1, gap: 6 },
   isianLabel: { color: Palette.textSecondary, fontSize: 13, fontWeight: '700' },
   // Sama dengan isian di lembar Matkul & Kelas: pil putih.
-  isian: {
+  bingkai: {
     backgroundColor: '#FFFFFF',
     borderColor: GARIS_TEBAL,
     borderRadius: 999,
     borderWidth: 2,
     boxShadow: `0 3px 0 ${GARIS_TEBAL}`,
+    marginBottom: 3,
+    overflow: 'hidden',
+  },
+  isian: {
     color: Palette.text,
     fontSize: 15,
-    marginBottom: 3,
     paddingHorizontal: 20,
-    paddingVertical: 11,
+    paddingVertical: 12,
   },
   // Saat diketik garisnya sedikit lebih gelap (tanpa magenta).
   isianFokus: { borderColor: '#BDB3CD', boxShadow: '0 3px 0 #BDB3CD' },
