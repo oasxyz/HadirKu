@@ -5,20 +5,20 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 
 import { ExpandableCalendar, toDateString } from '@/components/expandable-calendar';
 import { IlustrasiKosong, IlustrasiSurat } from '@/components/ilustrasi';
-import { PopupKonfirmasi } from '@/components/matkul/popup-konfirmasi';
+import { PopupKonfirmasi, TombolTebal } from '@/components/matkul/popup-konfirmasi';
 import { PelacakPengajuan } from '@/components/pelacak-pengajuan';
+import { LembarBawah } from '@/components/dashboard/lembar-bawah';
+import { Isian, PesanGalat, ProgresIsian } from '@/components/kelola/bagian-kelola';
+import { UbinPilihan } from '@/components/matkul/lembar-matkul';
 import { PilFilter } from '@/components/pil-filter';
 import { KategoriIzinBadge } from '@/components/status-kehadiran-badge';
 import { useToast } from '@/components/toast';
@@ -293,85 +293,60 @@ export function PengajuanIzin() {
         </View>
       )}
 
-      <Modal
-        visible={showForm}
-        animationType="fade"
-        transparent
-        onRequestClose={resetForm}>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
-            <ScrollView keyboardShouldPersistTaps="handled">
-              <Text style={styles.modalTitle}>
-                Ajukan Izin · {formatTanggal(selectedDate)}
-              </Text>
-
-              <Text style={styles.label}>Pilih sesi</Text>
-              <View style={{ gap: 6 }}>
-                {sesiBisaDiajukan.map((s) => {
-                  const selected = s.id === selectedSessionId;
-                  return (
-                    <Pressable
-                      key={s.id}
-                      onPress={() => setSelectedSessionId(s.id)}
-                      style={[
-                        styles.sessionOption,
-                        selected && styles.sessionOptionSelected,
-                      ]}>
-                      {/* Tombol pilihan bulat: kosong, atau hitam bercentang saat dipilih. */}
-                      <View style={[styles.radio, selected && styles.radioTerpilih]}>
-                        {selected ? <Ionicons name="checkmark" size={13} color="#FFFFFF" /> : null}
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.sessionOptionTitle}>{s.praktikum}</Text>
-                        <Text style={styles.sessionOptionSub}>
-                          {s.jamMulai}–{s.jamSelesai} · {s.kelasLab}
-                        </Text>
-                      </View>
-                    </Pressable>
-                  );
-                })}
-              </View>
-
-              <Text style={styles.label}>Alasan</Text>
-              <TextInput
-                style={styles.textarea}
-                value={alasan}
-                onChangeText={setAlasan}
-                placeholder="Jelaskan alasan ketidakhadiran (min. 10 karakter)"
-                placeholderTextColor={Palette.textMuted}
-                multiline
-                numberOfLines={5}
-                textAlignVertical="top"
-                editable={!submitting}
+      {/* Ajukan izin: lembar dari bawah bergaya sama dengan lembar Matkul & Kelas / Tambah Lab
+          (ubin tebal, isian berbingkai, progres, galat bergetar). Keyboard ditangani LembarBawah. */}
+      <LembarBawah
+        terbuka={showForm}
+        onTutup={resetForm}
+        judul="Ajukan izin"
+        sub={`Tidak bisa hadir ${formatTanggal(selectedDate)}`}>
+        <View style={styles.lembarIsi}>
+          <ProgresIsian
+            terisi={(selectedSessionId ? 1 : 0) + (alasan.trim().length >= 10 ? 1 : 0)}
+            total={2}
+          />
+          <Text style={styles.blok}>Pilih sesi</Text>
+          <View style={{ gap: 10 }}>
+            {sesiBisaDiajukan.map((s) => (
+              <UbinPilihan
+                key={s.id}
+                jenis="radio"
+                judul={s.praktikum}
+                sub={`${s.jamMulai}–${s.jamSelesai} · ${s.kelasLab}`}
+                aktif={s.id === selectedSessionId}
+                onTekan={() => {
+                  setSelectedSessionId(s.id);
+                  setErrorMsg(null);
+                }}
               />
-
-              {errorMsg && <Text style={styles.errorText}>{errorMsg}</Text>}
-
-              <View style={styles.modalActions}>
-                <Pressable
-                  onPress={resetForm}
-                  disabled={submitting}
-                  style={({ pressed }) => [styles.cancelBtn, pressed && { opacity: 0.7 }]}>
-                  <Text style={styles.cancelBtnText}>Batal</Text>
-                </Pressable>
-                <Pressable
-                  onPress={handleSubmit}
-                  disabled={submitting}
-                  style={({ pressed }) => [
-                    styles.confirmBtn,
-                    submitting && { opacity: 0.6 },
-                    pressed && { opacity: 0.7 },
-                  ]}>
-                  {submitting ? (
-                    <ActivityIndicator color="#FFFFFF" />
-                  ) : (
-                    <Text style={styles.confirmBtnText}>Kirim</Text>
-                  )}
-                </Pressable>
-              </View>
-            </ScrollView>
+            ))}
+          </View>
+          <Isian
+            label="Alasan tidak hadir"
+            value={alasan}
+            onChangeText={(v) => {
+              setAlasan(v);
+              setErrorMsg(null);
+            }}
+            placeholder="Contoh: demam tinggi sejak pagi, sudah periksa ke klinik kampus"
+            multiline
+            textAlignVertical="top"
+            editable={!submitting}
+            style={styles.isianAlasan}
+          />
+          <Text style={styles.hitungAlasan}>
+            {alasan.trim().length < 10
+              ? `Minimal 10 karakter · ${alasan.trim().length}/10`
+              : 'Asprak membaca alasan ini sebelum memutuskan.'}
+          </Text>
+          <PesanGalat pesan={errorMsg} />
+          <View style={styles.lembarAksi}>
+            <TombolTebal label="Ajukan izin" onPress={handleSubmit} sibuk={submitting} />
+            <TombolTebal label="Batal" varian="teks" onPress={resetForm} disabled={submitting} />
           </View>
         </View>
+      </LembarBawah>
+
         {/* Konfirmasi ajukan izin: pop up beranimasi (sebelumnya Alert bawaan HP). */}
         <PopupKonfirmasi
           terbuka={konfirmIzin !== null}
@@ -386,7 +361,6 @@ export function PengajuanIzin() {
           }}
           onBatal={() => setKonfirmIzin(null)}
         />
-      </Modal>
     </Screen>
     </KeyboardAvoidingView>
   );
@@ -473,6 +447,11 @@ function IzinCard({
 }
 
 const styles = StyleSheet.create({
+  lembarIsi: { gap: 12 },
+  blok: { color: Palette.textSecondary, fontSize: 13, fontWeight: '700', marginTop: 4 },
+  isianAlasan: { minHeight: 110, paddingTop: 14 },
+  hitungAlasan: { color: Palette.textMuted, fontSize: 12, marginTop: -4, paddingLeft: 4 },
+  lembarAksi: { gap: 4, marginTop: 6 },
   centerCard: { alignItems: 'center', padding: Spacing.four, gap: Spacing.two },
   ajukanCard: {
     alignItems: 'center',
