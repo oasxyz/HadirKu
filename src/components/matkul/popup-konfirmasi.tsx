@@ -1,6 +1,8 @@
 // Matkul & Kelas (PIC B — Annis): pop up konfirmasi di tengah layar untuk aksi yang menutup/menghapus.
 // - jenis "kunci" (Tutup kelas): gembok naik dari bawah, gagangnya turun "klik", lalu jatuh lagi.
-// - jenis "hapus" (Hapus matkul): papan klip miring lalu jatuh keluar.
+// - jenis "hapus" (Hapus matkul / lab): papan klip miring lalu jatuh keluar.
+// - jenis "pindah" (Pindah kelas praktikan): praktikan melompat dari ubin kelas asal ke ubin tujuan.
+// - jenis "ubah" (Simpan pengaturan lab): papan klip memantul lalu centang magenta muncul.
 // Animasi berjalan dulu sampai selesai, baru onYa dipanggil. Penulisan Firestore dilakukan pemanggil
 // setelah itu: dokumen yang dihapus langsung hilang dari snapshot lokal, jadi kalau ditulis lebih dulu
 // lembar dan pop up ikut hilang di tengah animasi.
@@ -20,17 +22,17 @@ import Animated, {
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
-import Svg, { Circle, Ellipse, Path, Rect } from 'react-native-svg';
+import Svg, { Circle, Ellipse, Path, Rect, Text as SvgText } from 'react-native-svg';
 
 import { Palette } from '@/constants/theme';
 
-type Jenis = 'kunci' | 'hapus';
+type Jenis = 'kunci' | 'hapus' | 'pindah' | 'ubah';
 
 const LEBAR = 150;
 const VB: [number, number] = [120, 90];
 const S = LEBAR / VB[0];
 const TINGGI = VB[1] * S;
-const LAMA: Record<Jenis, number> = { kunci: 1700, hapus: 850 };
+const LAMA: Record<Jenis, number> = { kunci: 1700, hapus: 850, pindah: 1300, ubah: 1000 };
 
 /** Tombol tebal ala game: bibir bawah 4px yang ikut turun saat ditekan. */
 export function TombolTebal({
@@ -74,6 +76,8 @@ export function PopupKonfirmasi({
   labelYa,
   onYa,
   onBatal,
+  asal,
+  tujuan,
 }: {
   terbuka: boolean;
   jenis: Jenis;
@@ -83,11 +87,23 @@ export function PopupKonfirmasi({
   /** Dipanggil setelah animasi selesai dan pop up tertutup. Lakukan penulisan data di sini. */
   onYa: () => void;
   onBatal: () => void;
+  /** Jenis "pindah": kode kelas asal dan tujuan yang tertulis di ubin. */
+  asal?: string;
+  tujuan?: string;
 }) {
   return (
     <Modal visible={terbuka} transparent animationType="fade" statusBarTranslucent onRequestClose={() => undefined}>
       {terbuka ? (
-        <IsiPopup jenis={jenis} judul={judul} pesan={pesan} labelYa={labelYa} onYa={onYa} onBatal={onBatal} />
+        <IsiPopup
+          jenis={jenis}
+          judul={judul}
+          pesan={pesan}
+          labelYa={labelYa}
+          onYa={onYa}
+          onBatal={onBatal}
+          asal={asal ?? '–'}
+          tujuan={tujuan ?? '?'}
+        />
       ) : null}
     </Modal>
   );
@@ -100,6 +116,8 @@ function IsiPopup({
   labelYa,
   onYa,
   onBatal,
+  asal,
+  tujuan,
 }: {
   jenis: Jenis;
   judul: string;
@@ -107,6 +125,8 @@ function IsiPopup({
   labelYa: string;
   onYa: () => void;
   onBatal: () => void;
+  asal: string;
+  tujuan: string;
 }) {
   const kurangiGerak = useReducedMotion();
   const [sibuk, setSibuk] = useState(false);
@@ -158,7 +178,15 @@ function IsiPopup({
     <View style={styles.latar}>
       <Pressable style={StyleSheet.absoluteFill} onPress={batal} accessibilityLabel="Batal" />
       <Animated.View style={[styles.kartu, gayaKartu]} accessibilityViewIsModal>
-        {jenis === 'kunci' ? <IlustrasiKunci jalan={jalan} geleng={geleng} /> : <IlustrasiHapus jalan={jalan} geleng={geleng} />}
+        {jenis === 'kunci' ? (
+          <IlustrasiKunci jalan={jalan} geleng={geleng} />
+        ) : jenis === 'pindah' ? (
+          <IlustrasiPindah jalan={jalan} geleng={geleng} kodeAsal={asal} kodeTujuan={tujuan} />
+        ) : jenis === 'ubah' ? (
+          <IlustrasiUbah jalan={jalan} geleng={geleng} />
+        ) : (
+          <IlustrasiHapus jalan={jalan} geleng={geleng} />
+        )}
         <Text style={styles.judul}>{judul}</Text>
         <Text style={styles.pesan}>{pesan}</Text>
         <View style={styles.aksi}>
@@ -262,6 +290,80 @@ function IlustrasiHapus({ jalan, geleng }: PropsIlustrasi) {
         <Rect x={46} y={30} width={28} height={4} rx={2} fill={Palette.lilac} />
         <Rect x={46} y={40} width={22} height={4} rx={2} fill={Palette.lavender} />
         <Rect x={46} y={50} width={26} height={4} rx={2} fill={Palette.lavender} />
+      </Lapisan>
+    </View>
+  );
+}
+
+function IlustrasiPindah({ jalan, geleng, kodeAsal, kodeTujuan }: PropsIlustrasi & { kodeAsal: string; kodeTujuan: string }) {
+  // Waktu (0→1): ancang-ancang 0–0.2, melompat 0.2–0.75, ubin tujuan menyala 0.72–0.9.
+  const gayaOrang = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: (interpolate(jalan.get(), [0, 0.2, 0.75, 1], [0, 0, 56, 56]) + geleng.get() * 3) * S },
+      { translateY: interpolate(jalan.get(), [0, 0.12, 0.2, 0.47, 0.75, 0.82, 1], [0, 3, 0, -22, 0, 2, 0]) * S },
+    ],
+  }));
+  const gayaTujuan = useAnimatedStyle(() => ({
+    opacity: interpolate(jalan.get(), [0, 0.72, 0.82, 1], [0, 0, 1, 1]),
+    transform: [{ scale: interpolate(jalan.get(), [0, 0.74, 0.84, 0.95, 1], [1, 1, 1.12, 1, 1]) }],
+  }));
+  return (
+    <View style={styles.kanvas}>
+      <Lapisan>
+        <Ellipse cx={60} cy={84} rx={48} ry={4} fill={Palette.ink} opacity={0.08} />
+        <Rect x={12} y={44} width={40} height={32} rx={9} fill="#FFFFFF" stroke="#E2DCEB" strokeWidth={2.5} />
+        <SvgText x={32} y={66} fontSize={13} fontFamily="Inter_800ExtraBold" fill={Palette.ink} textAnchor="middle">
+          {kodeAsal}
+        </SvgText>
+        <Rect x={68} y={44} width={40} height={32} rx={9} fill="#FFFFFF" stroke="#E2DCEB" strokeWidth={2.5} />
+        <SvgText x={88} y={66} fontSize={13} fontFamily="Inter_800ExtraBold" fill={Palette.ink} textAnchor="middle">
+          {kodeTujuan}
+        </SvgText>
+        <Path d="M54 34 q6 -6 12 0" fill="none" stroke={Palette.primary} strokeWidth={2.5} strokeLinecap="round" opacity={0.5} />
+      </Lapisan>
+      <Lapisan gaya={[asal(88, 60), gayaTujuan]}>
+        <Rect x={68} y={44} width={40} height={32} rx={9} fill={Palette.primary} />
+        <SvgText x={88} y={66} fontSize={13} fontFamily="Inter_800ExtraBold" fill="#FFFFFF" textAnchor="middle">
+          {kodeTujuan}
+        </SvgText>
+      </Lapisan>
+      <Lapisan gaya={gayaOrang}>
+        <Path d="M22 44c0-8 4-13 10-13s10 5 10 13z" fill={Palette.lavender} stroke={Palette.ink} strokeWidth={1.8} />
+        <Circle cx={32} cy={23} r={7} fill="#F6D9EF" />
+        <Path d="M25 22c0-5 3-8 7-8 5 0 8 3 8 7-3-2-6-2-9-1-2 1-4 1-6 2z" fill={Palette.ink} />
+      </Lapisan>
+    </View>
+  );
+}
+
+function IlustrasiUbah({ jalan, geleng }: PropsIlustrasi) {
+  const gayaKlip = useAnimatedStyle(() => ({
+    transform: [
+      { translateY: interpolate(jalan.get(), [0, 0.15, 0.3, 0.45, 1], [0, 4, -6, 0, 0]) * S },
+      { rotate: `${geleng.get() * 5}deg` },
+    ],
+  }));
+  const gayaCentang = useAnimatedStyle(() => ({
+    opacity: interpolate(jalan.get(), [0, 0.35, 0.45, 1], [0, 0, 1, 1]),
+    transform: [{ scale: interpolate(jalan.get(), [0, 0.38, 0.55, 0.68, 1], [0.2, 0.2, 1.25, 1, 1]) }],
+  }));
+  return (
+    <View style={styles.kanvas}>
+      <Lapisan>
+        <Ellipse cx={60} cy={84} rx={40} ry={5} fill={Palette.ink} opacity={0.08} />
+        <Circle cx={18} cy={60} r={4} fill={Palette.primary} opacity={0.5} />
+      </Lapisan>
+      <Lapisan gaya={[asal(60, 45), gayaKlip]}>
+        <Rect x={34} y={10} width={52} height={70} rx={8} fill={Palette.lavender} />
+        <Rect x={40} y={18} width={40} height={56} rx={4} fill="#FFFFFF" />
+        <Rect x={48} y={6} width={24} height={10} rx={4} fill={Palette.ink} />
+        <Rect x={46} y={30} width={28} height={4} rx={2} fill={Palette.lilac} />
+        <Rect x={46} y={40} width={22} height={4} rx={2} fill={Palette.lavender} />
+        <Rect x={46} y={50} width={26} height={4} rx={2} fill={Palette.lavender} />
+      </Lapisan>
+      <Lapisan gaya={[asal(90, 66), gayaCentang]}>
+        <Circle cx={90} cy={66} r={14} fill={Palette.primary} stroke="#FFFFFF" strokeWidth={3} />
+        <Path d="M83 66l5 5 9-10" fill="none" stroke="#FFFFFF" strokeWidth={3.5} strokeLinecap="round" strokeLinejoin="round" />
       </Lapisan>
     </View>
   );

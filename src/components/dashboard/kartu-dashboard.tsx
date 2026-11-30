@@ -142,7 +142,8 @@ function Pil({ children, tebal = false }: { children: ReactNode; tebal?: boolean
 // Ringkasan: tiga kartu mini + kartu denda
 // ---------------------------------------------------------------------------
 
-function KartuMini({
+/** Kartu mini berilustrasi (angka naik, label, keterangan). Dipakai juga di Distribusi Praktikan. */
+export function KartuMini({
   angka,
   label,
   keterangan,

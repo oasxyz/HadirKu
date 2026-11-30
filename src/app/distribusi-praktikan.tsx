@@ -1,31 +1,19 @@
-import { Ionicons } from '@expo/vector-icons';
 import { router, type Href } from 'expo-router';
-import React, { useMemo, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 
+import { MiniPraktikan } from '@/components/dashboard/ilustrasi-dashboard';
+import { KartuMini } from '@/components/dashboard/kartu-dashboard';
+import { LembarBawah } from '@/components/dashboard/lembar-bawah';
+import { IlustrasiKosong, IlustrasiPapanKlip } from '@/components/ilustrasi';
+import { KartuKosong } from '@/components/kartu-kosong';
+import { GarisMagenta, Isian, JudulBagian, KartuKaca } from '@/components/kelola/bagian-kelola';
+import { GridKelas } from '@/components/matkul/lembar-matkul';
+import { PopupKonfirmasi, TombolTebal } from '@/components/matkul/popup-konfirmasi';
 import { useSesiSemuaAsisten } from '@/components/peta/use-sesi-semua-asisten';
-import { TextField } from '@/components/text-field';
 import { useToast } from '@/components/toast';
-import {
-  Avatar,
-  Badge,
-  Chip,
-  EmptyNote,
-  GlassCard,
-  Screen,
-  SectionTitle,
-  TopBar,
-} from '@/components/ui';
+import { EmptyNote, Screen, shadow, TopBar } from '@/components/ui';
 import { DAFTAR_KELAS } from '@/constants/kelas';
 import { Palette } from '@/constants/theme';
 import { useCurrentUser } from '@/context/auth-context';
@@ -57,6 +45,7 @@ export default function DistribusiPraktikanScreen() {
   const [targetUser, setTargetUser] = useState<User | null>(null);
   const [kelasTujuan, setKelasTujuan] = useState<string>('');
   const [submitting, setSubmitting] = useState<boolean>(false);
+  const [konfirmPindah, setKonfirmPindah] = useState(false);
   const isSubmittingRef = useRef<boolean>(false);
 
   const jumlahPerKelas = useMemo(() => {
@@ -182,146 +171,155 @@ export default function DistribusiPraktikanScreen() {
   }
 
   const kelasAktifCount = jumlahPerKelas.map.size;
+  const kelasAsalTarget = (targetUser?.kelas ?? '').trim().toUpperCase();
+
+  // Opsi filter: Semua, Belum (bila ada), lalu A1–F2 beserta jumlahnya.
+  const opsiFilter = [
+    { value: 'SEMUA', label: 'Semua', jumlah: praktikanList.length },
+    ...(jumlahPerKelas.belumDiatur > 0 ? [{ value: 'BELUM', label: 'Belum', jumlah: jumlahPerKelas.belumDiatur }] : []),
+    ...DAFTAR_KELAS.map((kode) => ({ value: kode, label: kode, jumlah: jumlahPerKelas.map.get(kode) ?? 0 })),
+  ];
+
+  function pilihFilter(v: string) {
+    setFilterKelas(v);
+    setHalaman(0);
+  }
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      style={{ flex: 1 }}>
-      <Screen
-        withTabBar={false}
-        header={<TopBar title="Distribusi Praktikan" back fallback="/dashboard" />}>
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
+      <Screen withTabBar={false} header={<TopBar title="Distribusi Praktikan" back fallback="/dashboard" />}>
         <View style={styles.container}>
-          {/* Pintasan ke Bulk Import Praktikan & Asprak */}
-          <View style={styles.shortcutRow}>
-            <Pressable
-              onPress={() => router.push('/bulk-import?tipe=praktikan' as Href)}
-              accessibilityRole="button"
-              style={({ pressed }) => [styles.primaryShortcut, pressed && styles.pressed]}>
-              <Ionicons name="person-add-outline" size={16} color="#FFFFFF" />
-              <Text style={styles.primaryShortcutText}>Bulk Praktikan</Text>
-            </Pressable>
-
-            <Pressable
-              onPress={() => router.push('/bulk-import?tipe=asprak' as Href)}
-              accessibilityRole="button"
-              style={({ pressed }) => [styles.secondaryShortcut, pressed && styles.pressed]}>
-              <Ionicons name="school-outline" size={16} color={Palette.ink} />
-              <Text style={styles.secondaryShortcutText}>Bulk Asprak</Text>
-            </Pressable>
+          {/* Kartu Ringkasan Distribusi: kartu mini berilustrasi seperti Ringkasan Lab di Dashboard.
+              Ketuk Total / Belum Kelas untuk langsung memfilter daftar. */}
+          <View style={styles.ringkasBaris}>
+            <KartuMini
+              angka={praktikanList.length}
+              label="Total Praktikan"
+              keterangan="Ketuk untuk lihat semua"
+              ilustrasi={<MiniPraktikan />}
+              latar={Palette.lilac}
+              onTekan={() => pilihFilter('SEMUA')}
+            />
+            <KartuMini
+              angka={kelasAktifCount}
+              label="Kelas Terisi"
+              keterangan={`dari ${DAFTAR_KELAS.length} kelas A1–F2`}
+              ilustrasi={<IlustrasiPapanKlip lebar={42} />}
+              latar={Palette.lavender}
+              onTekan={() => pilihFilter('SEMUA')}
+            />
+            <KartuMini
+              angka={jumlahPerKelas.belumDiatur}
+              label="Belum Kelas"
+              keterangan={jumlahPerKelas.belumDiatur ? 'Ketuk untuk mengatur' : 'Semua sudah berkelas'}
+              ilustrasi={<IlustrasiKosong lebar={46} />}
+              latar={Palette.lilac}
+              onTekan={() => pilihFilter('BELUM')}
+            />
           </View>
 
-          {/* Kartu Ringkasan Distribusi */}
-          <GlassCard style={styles.summaryCard}>
-            <View style={styles.summaryItem}>
-              <Text style={styles.summaryNumber}>{praktikanList.length}</Text>
-              <Text style={styles.summaryLabel}>Total Praktikan</Text>
-            </View>
-            <View style={styles.summaryDivider} />
-            <View style={styles.summaryItem}>
-              <Text style={styles.summaryNumber}>{kelasAktifCount}</Text>
-              <Text style={styles.summaryLabel}>Kelas Terisi</Text>
-            </View>
-            <View style={styles.summaryDivider} />
-            <View style={styles.summaryItem}>
-              <Text style={styles.summaryNumber}>{jumlahPerKelas.belumDiatur}</Text>
-              <Text style={styles.summaryLabel}>Belum Kelas</Text>
-            </View>
-          </GlassCard>
+          {/* Pintasan ke Bulk Import: dua pil terpisah (bukan segmen); pil jadi hitam saat ditekan */}
+          <View style={styles.pintasan}>
+            {[
+              { label: 'Bulk Praktikan', ke: '/bulk-import?tipe=praktikan' },
+              { label: 'Bulk Asprak', ke: '/bulk-import?tipe=asprak' },
+            ].map((b) => (
+              <Pressable
+                key={b.ke}
+                onPress={() => router.push(b.ke as Href)}
+                accessibilityRole="button"
+                style={({ pressed }) => [styles.pintasanItem, pressed && styles.pintasanDitekan]}>
+                {({ pressed }) => <Text style={[styles.pintasanTeks, pressed && { color: '#FFFFFF' }]}>{b.label}</Text>}
+              </Pressable>
+            ))}
+          </View>
 
-          {/* Filter Kelas A1–F2 */}
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.filterRow}>
-            <Chip
-              label={`Semua (${praktikanList.length})`}
-              selected={filterKelas === 'SEMUA'}
-              onPress={() => {
-                setFilterKelas('SEMUA');
+          <JudulBagian judul="Cari & Filter" />
+          <KartuKaca>
+            <Isian
+              label="Cari Praktikan"
+              value={cari}
+              onChangeText={(v) => {
+                setCari(v);
                 setHalaman(0);
               }}
+              placeholder="Ketik nama, NIM, atau email…"
+              autoCapitalize="none"
             />
-            {jumlahPerKelas.belumDiatur > 0 ? (
-              <Chip
-                label={`Belum (${jumlahPerKelas.belumDiatur})`}
-                selected={filterKelas === 'BELUM'}
-                onPress={() => {
-                  setFilterKelas('BELUM');
-                  setHalaman(0);
-                }}
-              />
-            ) : null}
-            {DAFTAR_KELAS.map((kode) => {
-              const count = jumlahPerKelas.map.get(kode) ?? 0;
-              return (
-                <Chip
-                  key={kode}
-                  label={`${kode} (${count})`}
-                  selected={filterKelas === kode}
-                  onPress={() => {
-                    setFilterKelas(kode);
-                    setHalaman(0);
-                  }}
-                />
-              );
-            })}
-          </ScrollView>
+            {/* Filter kelas: pil tebal yang bisa digeser */}
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+              {opsiFilter.map((o) => {
+                const aktif = filterKelas === o.value;
+                return (
+                  <Pressable
+                    key={o.value}
+                    onPress={() => pilihFilter(o.value)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: aktif }}
+                    accessibilityLabel={`${o.label}, ${o.jumlah} praktikan`}
+                    style={({ pressed }) => [styles.filter, aktif && styles.filterAktif, pressed && styles.tebalDitekan]}>
+                    <Text style={[styles.filterTeks, aktif && { color: '#FFFFFF' }]}>{o.label}</Text>
+                    <Text style={[styles.filterJumlah, aktif && { color: 'rgba(255, 255, 255, 0.7)' }]}>{o.jumlah}</Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </KartuKaca>
 
-          {/* Pencarian Praktikan */}
-          <TextField
-            label="Cari Praktikan"
-            value={cari}
-            onChangeText={(v) => {
-              setCari(v);
-              setHalaman(0);
-            }}
-            placeholder="Ketik nama, NIM, atau email…"
+          <JudulBagian
+            judul={`Daftar Praktikan (${daftarTerfilter.length})`}
+            kanan={
+              jumlahHalaman > 1 ? (
+                <Text style={styles.halamanKecil}>
+                  {halamanAktif + 1}/{jumlahHalaman}
+                </Text>
+              ) : undefined
+            }
           />
 
-          <SectionTitle title={`Daftar Praktikan (${daftarTerfilter.length})`} />
-
           {loading ? (
-            <GlassCard style={styles.loadingCard}>
-              <ActivityIndicator size="small" color={Palette.primary} />
-              <Text style={styles.loadingText}>Memuat daftar praktikan…</Text>
-            </GlassCard>
+            <KartuKaca>
+              <View style={styles.memuat}>
+                <ActivityIndicator size="small" color={Palette.primary} />
+                <Text style={styles.memuatTeks}>Memuat daftar praktikan…</Text>
+              </View>
+            </KartuKaca>
           ) : daftarTerfilter.length === 0 ? (
-            <EmptyNote
-              icon="people-outline"
-              message={
+            <KartuKosong
+              ringkas
+              judul={praktikanList.length === 0 ? 'Belum ada praktikan' : 'Tidak ada yang cocok'}
+              pesan={
                 praktikanList.length === 0
-                  ? 'Belum ada praktikan terdaftar. Gunakan tombol Bulk Praktikan di atas untuk mengimpor CSV.'
-                  : 'Tidak ada praktikan yang sesuai dengan filter atau kata kunci pencarian.'
+                  ? 'Impor praktikan lewat tombol Bulk Praktikan di atas.'
+                  : 'Coba kata kunci lain atau pilih filter Semua.'
               }
+              ilustrasi={<IlustrasiKosong lebar={72} />}
             />
           ) : (
             <View style={styles.list}>
               {itemHalamanIni.map((item) => {
-                const kelasTeks = item.kelas?.trim() ? `Kelas ${item.kelas}` : 'Belum diatur';
+                const berkelas = Boolean(item.kelas?.trim());
                 return (
-                  <View key={item.id} style={styles.rowCard}>
-                    <Avatar nama={item.nama || '?'} size={42} />
+                  <Pressable
+                    key={item.id}
+                    onPress={() => bukaModalPindah(item)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${item.nama}, ${berkelas ? `kelas ${item.kelas}` : 'belum berkelas'}. Ketuk untuk pindah kelas.`}
+                    style={({ pressed }) => [styles.rowCard, !berkelas && styles.rowBelum, pressed && styles.ditekan]}>
+                    <Text style={[styles.rowKode, !berkelas && styles.rowKodeRedup]}>{berkelas ? item.kelas?.trim().toUpperCase() : '–'}</Text>
                     <View style={styles.rowInfo}>
                       <Text style={styles.rowName} numberOfLines={1}>
                         {item.nama || '(Tanpa Nama)'}
                       </Text>
                       <Text style={styles.rowSub} numberOfLines={1}>
                         {item.nim || '-'}
+                        {berkelas ? '' : ' · belum berkelas'}
                       </Text>
                     </View>
-                    <Badge
-                      label={kelasTeks}
-                      tone={item.kelas?.trim() ? 'outline' : 'muted'}
-                    />
-                    <Pressable
-                      onPress={() => bukaModalPindah(item)}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Pindahkan kelas ${item.nama}`}
-                      style={({ pressed }) => [styles.moveButton, pressed && styles.pressed]}>
-                      <Ionicons name="swap-horizontal" size={14} color="#FFFFFF" />
-                      <Text style={styles.moveButtonText}>Pindah</Text>
-                    </Pressable>
-                  </View>
+                    <View style={styles.pindah}>
+                      <Text style={styles.pindahTeks}>Pindah</Text>
+                    </View>
+                  </Pressable>
                 );
               })}
 
@@ -330,20 +328,28 @@ export default function DistribusiPraktikanScreen() {
                   <Pressable
                     onPress={() => setHalaman(Math.max(0, halamanAktif - 1))}
                     disabled={halamanAktif === 0}
-                    style={[styles.pageBtn, halamanAktif === 0 && styles.pageBtnDisabled]}>
-                    <Ionicons name="chevron-back" size={16} color={Palette.text} />
+                    accessibilityRole="button"
+                    accessibilityLabel="Halaman sebelumnya"
+                    style={({ pressed }) => [styles.pageBtn, halamanAktif === 0 && styles.pageBtnDisabled, pressed && styles.tebalDitekan]}>
+                    <Text style={styles.pageBtnTeks}>‹</Text>
                   </Pressable>
-                  <Text style={styles.pageText}>
-                    Halaman {halamanAktif + 1} dari {jumlahHalaman}
-                  </Text>
+                  <View style={{ flex: 1, gap: 6 }}>
+                    <Text style={styles.pageText}>
+                      Halaman {halamanAktif + 1} dari {jumlahHalaman}
+                    </Text>
+                    <GarisMagenta persen={((halamanAktif + 1) / jumlahHalaman) * 100} />
+                  </View>
                   <Pressable
                     onPress={() => setHalaman(Math.min(jumlahHalaman - 1, halamanAktif + 1))}
                     disabled={halamanAktif >= jumlahHalaman - 1}
-                    style={[
+                    accessibilityRole="button"
+                    accessibilityLabel="Halaman berikutnya"
+                    style={({ pressed }) => [
                       styles.pageBtn,
                       halamanAktif >= jumlahHalaman - 1 && styles.pageBtnDisabled,
+                      pressed && styles.tebalDitekan,
                     ]}>
-                    <Ionicons name="chevron-forward" size={16} color={Palette.text} />
+                    <Text style={styles.pageBtnTeks}>›</Text>
                   </Pressable>
                 </View>
               ) : null}
@@ -351,402 +357,194 @@ export default function DistribusiPraktikanScreen() {
           )}
         </View>
 
-      {/* Modal Bottom-Sheet Pindah Kelas Top-Down */}
-      <Modal
-        visible={targetUser !== null}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setTargetUser(null)}>
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={styles.modalBackdrop}>
-          <View style={styles.modalSheet}>
-            <View style={styles.modalHeader}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.modalTitle}>Pindahkan Kelas Praktikan</Text>
-                <Text style={styles.modalSubtitle} numberOfLines={1}>
-                  {targetUser?.nama} · {targetUser?.nim}
-                </Text>
-              </View>
-              <Pressable onPress={() => setTargetUser(null)} hitSlop={10}>
-                <Ionicons name="close-circle" size={28} color={Palette.textSecondary} />
-              </Pressable>
-            </View>
+        {/* Lembar dari bawah: Pindah Kelas (gaya sama dengan lembar Matkul & Kelas) */}
+        <LembarBawah
+          terbuka={targetUser !== null}
+          onTutup={() => setTargetUser(null)}
+          judul={targetUser?.nama ?? 'Pindahkan kelas'}
+          sub={`${targetUser?.nim ?? ''} · pindahkan kelas praktikum`}
+          lencana={kelasAsalTarget || '–'}>
+          <View style={styles.lembarIsi}>
+            <RuteKelas asal={kelasAsalTarget} tujuan={kelasTujuan} />
 
-            <View style={styles.transferRouteBox}>
-              <View style={styles.routeSide}>
-                <Text style={styles.routeLabel}>Kelas Saat Ini</Text>
-                <Text style={styles.routeValue}>{targetUser?.kelas || 'Belum diatur'}</Text>
-              </View>
-              <Ionicons name="arrow-forward-circle" size={24} color={Palette.primary} />
-              <View style={styles.routeSide}>
-                <Text style={styles.routeLabel}>Kelas Tujuan</Text>
-                <Text style={[styles.routeValue, { color: Palette.primary }]}>
-                  {kelasTujuan || '-'}
-                </Text>
-              </View>
-            </View>
+            <Text style={styles.label}>Pilih kelas tujuan</Text>
+            <GridKelas
+              pilihan={kelasTujuan ? [kelasTujuan] : []}
+              nonaktif={kelasAsalTarget ? [kelasAsalTarget] : []}
+              onTekan={setKelasTujuan}
+            />
 
-            <Text style={styles.sectionSmallLabel}>Pilih Kelas Tujuan (A1–F2):</Text>
-            <View style={styles.kelasGrid}>
-              {DAFTAR_KELAS.map((kode) => {
-                const isAsal = (targetUser?.kelas ?? '').trim().toUpperCase() === kode;
-                const isDipilih = kelasTujuan === kode;
-                return (
-                  <Pressable
-                    key={kode}
-                    disabled={isAsal}
-                    onPress={() => setKelasTujuan(kode)}
-                    style={[
-                      styles.kelasOption,
-                      isDipilih && styles.kelasOptionSelected,
-                      isAsal && styles.kelasOptionDisabled,
-                    ]}>
-                    <Text
-                      style={[
-                        styles.kelasOptionText,
-                        isDipilih && styles.kelasOptionTextSelected,
-                        isAsal && styles.kelasOptionTextDisabled,
-                      ]}>
-                      {kode}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-
-            {/* Info Sinkronisasi Sesi Masa Depan */}
             <View style={styles.syncInfoBox}>
-              <Ionicons name="information-circle-outline" size={18} color={Palette.ink} />
               <Text style={styles.syncInfoText}>
-                Sinkronisasi jadwal mendatang: melepas {pratinjauSesi.hapus} sesi lama &amp;
-                menambahkan ke {pratinjauSesi.tambah} sesi kelas {kelasTujuan}. Sesi yang sudah
-                berlangsung/ditutup tidak ikut berubah.
+                Jadwal mendatang ikut disesuaikan: lepas dari {pratinjauSesi.hapus} sesi lama dan masuk ke{' '}
+                {pratinjauSesi.tambah} sesi kelas {kelasTujuan || '-'}. Sesi yang sudah berlangsung atau ditutup tidak berubah.
               </Text>
             </View>
 
-            <View style={styles.modalActions}>
-              <Pressable
-                onPress={() => setTargetUser(null)}
-                disabled={submitting}
-                style={({ pressed }) => [styles.cancelBtn, pressed && styles.pressed]}>
-                <Text style={styles.cancelBtnText}>Batal</Text>
-              </Pressable>
-              <Pressable
-                onPress={handleKonfirmasiPindah}
-                disabled={submitting || !kelasTujuan}
-                style={({ pressed }) => [
-                  styles.confirmBtn,
-                  submitting && { opacity: 0.6 },
-                  pressed && styles.pressed,
-                ]}>
-                <Text style={styles.confirmBtnText}>
-                  {submitting ? 'Memindahkan…' : `Pindahkan ke ${kelasTujuan}`}
-                </Text>
-              </Pressable>
+            <View style={styles.aksiLembar}>
+              <TombolTebal
+                label={submitting ? 'Memindahkan…' : `Pindahkan ke ${kelasTujuan || '-'}`}
+                onPress={() => setKonfirmPindah(true)}
+                disabled={!kelasTujuan}
+                sibuk={submitting}
+              />
+              <TombolTebal label="Batal" varian="teks" disabled={submitting} onPress={() => setTargetUser(null)} />
             </View>
           </View>
-        </KeyboardAvoidingView>
-      </Modal>
+
+          {/* Konfirmasi dulu supaya salah pencet tidak langsung memindahkan */}
+          <PopupKonfirmasi
+            terbuka={konfirmPindah}
+            jenis="pindah"
+            asal={kelasAsalTarget || '–'}
+            tujuan={kelasTujuan}
+            judul={`Pindahkan ke ${kelasTujuan}?`}
+            pesan={`${targetUser?.nama ?? 'Praktikan'} ikut ${pratinjauSesi.tambah} sesi kelas ${kelasTujuan} dan dilepas dari ${pratinjauSesi.hapus} sesi lama.`}
+            labelYa={`Pindahkan ke ${kelasTujuan}`}
+            onYa={() => {
+              setKonfirmPindah(false);
+              void handleKonfirmasiPindah();
+            }}
+            onBatal={() => setKonfirmPindah(false)}
+          />
+        </LembarBawah>
       </Screen>
     </KeyboardAvoidingView>
   );
 }
 
+/** Rute kelas ala Duolingo: ubin asal → ubin tujuan; ubin tujuan memantul setiap kelas diganti. */
+function RuteKelas({ asal, tujuan }: { asal: string; tujuan: string }) {
+  const skala = useSharedValue(1);
+  useEffect(() => {
+    if (tujuan) skala.set(withSequence(withTiming(0.85, { duration: 70 }), withSpring(1, { damping: 7, stiffness: 300 })));
+  }, [tujuan, skala]);
+  const gaya = useAnimatedStyle(() => ({ transform: [{ scale: skala.get() }] }));
+  return (
+    <View style={styles.rute} accessible accessibilityLabel={`Dari kelas ${asal || 'belum diatur'} ke kelas ${tujuan || 'belum dipilih'}`}>
+      <View style={styles.ruteSisi}>
+        <Text style={styles.ruteLabel}>Sekarang</Text>
+        <View style={styles.ruteUbin}>
+          <Text style={styles.ruteKode}>{asal || '–'}</Text>
+        </View>
+      </View>
+      <Text style={styles.rutePanah}>→</Text>
+      <View style={styles.ruteSisi}>
+        <Text style={styles.ruteLabel}>Tujuan</Text>
+        <Animated.View style={[styles.ruteUbin, styles.ruteUbinTujuan, gaya]}>
+          <Text style={[styles.ruteKode, { color: '#FFFFFF' }]}>{tujuan || '?'}</Text>
+        </Animated.View>
+      </View>
+    </View>
+  );
+}
+
+const GARIS = '#E2DCEB';
+
 const styles = StyleSheet.create({
-  container: {
-    gap: 14,
-    paddingBottom: 24,
-  },
-  shortcutRow: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  primaryShortcut: {
-    flex: 1,
-    flexDirection: 'row',
+  container: { gap: 14, paddingBottom: 24 },
+  ringkasBaris: { flexDirection: 'row', gap: 8 },
+  pintasan: { flexDirection: 'row', gap: 8 },
+  pintasanItem: {
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    backgroundColor: Palette.primary,
+    backgroundColor: 'rgba(255, 255, 255, 0.75)',
+    borderColor: 'rgba(255, 255, 255, 0.95)',
     borderRadius: 999,
-    height: 46,
-    paddingHorizontal: 14,
-  },
-  primaryShortcutText: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  secondaryShortcut: {
+    borderWidth: 1,
+    boxShadow: shadow,
     flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    minHeight: 46,
+  },
+  pintasanDitekan: { backgroundColor: Palette.ink, borderColor: Palette.ink },
+  pintasanTeks: { color: Palette.textSecondary, fontSize: 13, fontWeight: '700' },
+  filterRow: { gap: 8, paddingBottom: 3, paddingTop: 2 },
+  filter: {
+    alignItems: 'center',
     backgroundColor: '#FFFFFF',
-    borderColor: Palette.border,
-    borderWidth: 1,
+    borderColor: GARIS,
     borderRadius: 999,
-    height: 46,
+    borderWidth: 2,
+    boxShadow: `0 3px 0 ${GARIS}`,
+    flexDirection: 'row',
+    gap: 6,
+    minHeight: 38,
     paddingHorizontal: 14,
   },
-  secondaryShortcutText: {
-    color: Palette.ink,
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  summaryCard: {
-    backgroundColor: '#F7F6FB',
-    borderColor: Palette.border,
-    borderRadius: 24,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 16,
-    paddingHorizontal: 12,
-  },
-  summaryItem: {
-    flex: 1,
-    alignItems: 'center',
-    gap: 2,
-  },
-  summaryDivider: {
-    width: 1,
-    height: 32,
-    backgroundColor: Palette.border,
-  },
-  summaryNumber: {
-    color: Palette.text,
-    fontSize: 22,
-    fontWeight: '700',
-  },
-  summaryLabel: {
-    color: Palette.textSecondary,
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  filterRow: {
-    gap: 8,
-    paddingVertical: 2,
-  },
-  loadingCard: {
-    alignItems: 'center',
-    gap: 10,
-    padding: 24,
-  },
-  loadingText: {
-    color: Palette.textSecondary,
-    fontSize: 14,
-  },
-  list: {
-    gap: 10,
-  },
+  filterAktif: { backgroundColor: Palette.ink, borderColor: Palette.ink, boxShadow: '0 3px 0 #000000' },
+  filterTeks: { color: Palette.text, fontSize: 13, fontWeight: '700' },
+  filterJumlah: { color: Palette.textMuted, fontSize: 12, fontWeight: '600' },
+  tebalDitekan: { boxShadow: '0 0 0 transparent', transform: [{ translateY: 3 }] },
+  ditekan: { transform: [{ scale: 0.98 }] },
+  halamanKecil: { color: Palette.textMuted, fontSize: 12, fontWeight: '600' },
+  memuat: { alignItems: 'center', gap: 10, paddingVertical: 10 },
+  memuatTeks: { color: Palette.textSecondary, fontSize: 14 },
+  list: { gap: 10 },
   rowCard: {
-    flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
     backgroundColor: '#F7F6FB',
     borderColor: Palette.border,
+    borderRadius: 18,
     borderWidth: 1,
-    borderRadius: 20,
+    flexDirection: 'row',
+    gap: 12,
     paddingHorizontal: 14,
     paddingVertical: 12,
   },
-  rowInfo: {
-    flex: 1,
-    gap: 2,
-  },
-  rowName: {
-    color: Palette.text,
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  rowSub: {
-    color: Palette.textSecondary,
-    fontSize: 12,
-  },
-  moveButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: Palette.ink,
+  rowBelum: { backgroundColor: '#FFFFFF', borderStyle: 'dashed' },
+  rowKode: { color: Palette.text, fontSize: 15, fontWeight: '800', textAlign: 'center', width: 30 },
+  rowKodeRedup: { color: Palette.textMuted, fontWeight: '500' },
+  rowInfo: { flex: 1, gap: 2 },
+  rowName: { color: Palette.text, fontSize: 14, fontWeight: '700' },
+  rowSub: { color: Palette.textSecondary, fontSize: 12 },
+  pindah: {
+    backgroundColor: '#FFFFFF',
+    borderColor: GARIS,
     borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    borderWidth: 2,
+    boxShadow: `0 3px 0 ${GARIS}`,
+    marginBottom: 3,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
   },
-  moveButtonText: {
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  paginationRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 14,
-    marginTop: 6,
-  },
+  pindahTeks: { color: Palette.text, fontSize: 12.5, fontWeight: '700' },
+  paginationRow: { alignItems: 'center', flexDirection: 'row', gap: 12, marginTop: 4 },
   pageBtn: {
     alignItems: 'center',
-    justifyContent: 'center',
     backgroundColor: '#FFFFFF',
-    borderColor: Palette.border,
-    borderWidth: 1,
+    borderColor: GARIS,
     borderRadius: 999,
-    width: 38,
-    height: 38,
-  },
-  pageBtnDisabled: {
-    opacity: 0.4,
-  },
-  pageText: {
-    color: Palette.textSecondary,
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(20, 14, 36, 0.48)',
-    justifyContent: 'flex-end',
-  },
-  modalSheet: {
-    backgroundColor: '#F7F6FB',
-    borderTopLeftRadius: 32,
-    borderTopRightRadius: 32,
-    gap: 14,
-    paddingHorizontal: 20,
-    paddingTop: 20,
-    paddingBottom: 28,
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  modalTitle: {
-    color: Palette.text,
-    fontSize: 18,
-    fontWeight: '700',
-  },
-  modalSubtitle: {
-    color: Palette.textSecondary,
-    fontSize: 12,
-    marginTop: 2,
-  },
-  transferRouteBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#FFFFFF',
-    borderColor: Palette.border,
-    borderWidth: 1,
-    borderRadius: 18,
-    paddingHorizontal: 18,
-    paddingVertical: 12,
-  },
-  routeSide: {
-    alignItems: 'center',
-    gap: 2,
-  },
-  routeLabel: {
-    color: Palette.textMuted,
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  routeValue: {
-    color: Palette.text,
-    fontSize: 18,
-    fontWeight: '800',
-  },
-  sectionSmallLabel: {
-    color: Palette.textSecondary,
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  kelasGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  kelasOption: {
-    alignItems: 'center',
+    borderWidth: 2,
+    boxShadow: `0 3px 0 ${GARIS}`,
+    height: 44,
     justifyContent: 'center',
-    backgroundColor: '#FFFFFF',
-    borderColor: Palette.border,
-    borderWidth: 1,
-    borderRadius: 12,
-    minWidth: 50,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
+    marginBottom: 3,
+    width: 44,
   },
-  kelasOptionSelected: {
-    backgroundColor: Palette.ink,
-    borderColor: Palette.ink,
-  },
-  kelasOptionDisabled: {
-    backgroundColor: Palette.lavender,
-    borderColor: Palette.lavender,
-    opacity: 0.45,
-  },
-  kelasOptionText: {
-    color: Palette.text,
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  kelasOptionTextSelected: {
-    color: '#FFFFFF',
-  },
-  kelasOptionTextDisabled: {
-    color: Palette.textMuted,
-  },
-  syncInfoBox: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 8,
-    backgroundColor: Palette.lavender,
-    borderRadius: 16,
-    padding: 12,
-  },
-  syncInfoText: {
-    flex: 1,
-    color: Palette.text,
-    fontSize: 12,
-    lineHeight: 18,
-  },
-  modalActions: {
-    flexDirection: 'row',
-    gap: 10,
-    marginTop: 4,
-  },
-  cancelBtn: {
-    flex: 1,
+  pageBtnDisabled: { opacity: 0.35 },
+  pageBtnTeks: { color: Palette.text, fontSize: 22, fontWeight: '700', marginTop: -2 },
+  pageText: { color: Palette.textSecondary, fontSize: 12.5, fontWeight: '600', textAlign: 'center' },
+  lembarIsi: { gap: 12 },
+  label: { color: Palette.textSecondary, fontSize: 13, fontWeight: '700' },
+  rute: { alignItems: 'flex-end', flexDirection: 'row', gap: 14, justifyContent: 'center', marginTop: 2 },
+  ruteSisi: { alignItems: 'center', gap: 6 },
+  ruteLabel: { color: Palette.textMuted, fontSize: 11.5, fontWeight: '700' },
+  ruteUbin: {
     alignItems: 'center',
-    justifyContent: 'center',
     backgroundColor: '#FFFFFF',
-    borderColor: Palette.border,
-    borderWidth: 1,
-    borderRadius: 999,
-    height: 50,
-  },
-  cancelBtnText: {
-    color: Palette.text,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  confirmBtn: {
-    flex: 1.3,
-    alignItems: 'center',
+    borderColor: GARIS,
+    borderRadius: 20,
+    borderWidth: 2,
+    boxShadow: `0 4px 0 ${GARIS}`,
+    height: 64,
     justifyContent: 'center',
-    backgroundColor: Palette.primary,
-    borderRadius: 999,
-    height: 50,
+    marginBottom: 4,
+    width: 84,
   },
-  confirmBtnText: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  pressed: {
-    opacity: 0.75,
-  },
+  ruteUbinTujuan: { backgroundColor: Palette.primary, borderColor: Palette.primary, boxShadow: '0 4px 0 #A3148F' },
+  ruteKode: { color: Palette.text, fontSize: 24, fontWeight: '800' },
+  rutePanah: { color: Palette.primary, fontSize: 26, fontWeight: '800', marginBottom: 20 },
+  syncInfoBox: { backgroundColor: Palette.lavender, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 11 },
+  syncInfoText: { color: Palette.text, fontSize: 12.5, lineHeight: 18 },
+  aksiLembar: { gap: 4, marginTop: 4 },
 });
