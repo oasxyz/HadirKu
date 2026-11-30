@@ -113,7 +113,7 @@ export default function ProfilScreen() {
           ['NIM', nimDisplay],
           ['Email Institusi', emailDisplay],
           ['Notifikasi', LABEL_STATUS_PUSH[push.status]],
-          ['Versi Aplikasi', '3.0.0 (Sprint 3)'],
+          ['Versi Aplikasi', '4.0.0 (Sprint 4)'],
         ].map(([judul, isi], i) => (
           <View key={judul} style={[styles.infoRow, i > 0 && styles.infoRowGaris]}>
             <Text style={styles.infoJudul}>{judul}</Text>

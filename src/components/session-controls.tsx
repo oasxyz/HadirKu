@@ -496,8 +496,9 @@ function SessionFinesCard({
                         onPress={() => onBatal?.(fine, row.nama)}
                         hitSlop={8}
                         accessibilityRole="button"
-                        accessibilityLabel={`Batalkan denda ${row.nama}`}>
-                        <Text style={styles.batalTautan}>Batalkan denda</Text>
+                        accessibilityLabel={`Batalkan denda ${row.nama}`}
+                        style={({ pressed }) => [styles.batalTombol, pressed && styles.batalTombolDitekan]}>
+                        <Text style={styles.batalTombolTeks}>Batalkan denda</Text>
                       </Pressable>
                     ) : null}
                   </View>
@@ -594,7 +595,19 @@ const styles = StyleSheet.create({
   dendaGaris: { borderTopColor: Palette.border, borderTopWidth: 1 },
   barisDitekan: { backgroundColor: '#F7F6FB' },
   dendaAtas: { alignItems: 'center', flexDirection: 'row', gap: 10, justifyContent: 'space-between' },
-  batalTautan: { color: Palette.text, fontSize: 11.5, fontWeight: '700', textDecorationLine: 'underline' },
+  // Tombol putih tebal seperti semula, versi kecil supaya baris tetap ringkas.
+  batalTombol: {
+    backgroundColor: '#FFFFFF',
+    borderColor: GARIS_TEBAL,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    boxShadow: `0 2px 0 ${GARIS_TEBAL}`,
+    marginBottom: 2,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  batalTombolDitekan: { boxShadow: 'none', transform: [{ translateY: 2 }] },
+  batalTombolTeks: { color: Palette.text, fontSize: 11.5, fontWeight: '700' },
   ditekan: { transform: [{ scale: 0.98 }] },
   dendaNama: { color: Palette.text, flexShrink: 1, fontSize: 14, fontWeight: '700' },
   dendaKet: { color: Palette.textSecondary, fontSize: 11.5 },

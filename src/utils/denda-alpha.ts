@@ -48,7 +48,8 @@ export function cekAlasanBatal(alasan: string): string | null {
 
 /** Apakah denda ini denda alpha (tidak hadir), bukan denda telat. */
 export function isDendaAlpha(fine: Pick<Fine, 'jenis' | 'jumlahMenitTerlambat'>): boolean {
-  return fine.jenis === 'alpha';
+  // Denda telat selalu > 0 menit, jadi 0 menit tanpa `jenis` (data seeder lama) juga denda alpha.
+  return fine.jenis === 'alpha' || (fine.jenis !== 'telat' && !(fine.jumlahMenitTerlambat > 0));
 }
 
 /** Keterangan singkat penyebab denda, mis. "Terlambat 12 menit" atau "Tidak hadir tanpa izin". */

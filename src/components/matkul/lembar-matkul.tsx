@@ -36,6 +36,44 @@ function Centang({ aktif }: { aktif: boolean }) {
   );
 }
 
+/**
+ * Ubin pilihan tebal (judul + keterangan + bulatan centang yang memantul), sama dengan baris asprak
+ * pengampu. Dipakai juga untuk memilih sesi di lembar Ajukan Izin.
+ */
+export function UbinPilihan({
+  judul,
+  sub,
+  aktif,
+  onTekan,
+  jenis = 'checkbox',
+}: {
+  judul: string;
+  sub?: string;
+  aktif: boolean;
+  onTekan: () => void;
+  jenis?: 'checkbox' | 'radio';
+}) {
+  return (
+    <Pressable
+      onPress={onTekan}
+      accessibilityRole={jenis}
+      accessibilityState={{ checked: aktif }}
+      style={({ pressed }) => [styles.ubin, aktif && styles.ubinAktif, pressed && styles.ubinDitekan]}>
+      <View style={{ flex: 1, gap: 1 }}>
+        <Text style={styles.ubinJudul} numberOfLines={1}>
+          {judul}
+        </Text>
+        {sub ? (
+          <Text style={styles.ubinSub} numberOfLines={1}>
+            {sub}
+          </Text>
+        ) : null}
+      </View>
+      <Centang aktif={aktif} />
+    </Pressable>
+  );
+}
+
 /** "Basis Data D1, Sisop C2" — kelas lain yang sudah diampu asprak. */
 function ampuanLain(kelasSemua: Kelas[], asprakId: string, kecuali: string): string {
   const daftar = kelasSemua.filter((k) => k.id !== kecuali && k.asprakIds.includes(asprakId));
