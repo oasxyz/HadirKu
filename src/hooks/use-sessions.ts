@@ -15,7 +15,7 @@ import { useKelasPraktikum } from '@/hooks/use-kelas';
 import { db, COLLECTIONS } from '@/services/firebase';
 import type { Attendance, Coordinates, Session } from '@/types';
 import { waktuIsoAtauSekarang } from '@/utils/waktu';
-import { isStafLab } from '@/types';
+import { isAslabLike, isStafLab } from '@/types';
 import { kelasDiampu, sesiMilik } from '@/utils/kelas-praktikum';
 
 type SessionsState = {
@@ -161,7 +161,9 @@ export function useSessions() {
   const sessions = !isSynced
     ? []
     : currentUser && isStafLab(currentUser.role)
-      ? sessionState.sessions.filter((s) => sesiMilik(s, currentUser.id, kelasIdSaya))
+      ? isAslabLike(currentUser.role)
+        ? sessionState.sessions
+        : sessionState.sessions.filter((s) => sesiMilik(s, currentUser.id, kelasIdSaya))
       : sessionState.sessions;
   const loading = currentUser === null ? false : isSynced ? sessionState.loading || !kelasSiap : true;
   const error = isSynced ? sessionState.error : null;
@@ -176,16 +178,19 @@ export function useSessions() {
       Session,
       'id' | 'kodeSesi' | 'status' | 'asistenId' | 'asistenNama' | 'asistenCoords'
     >,
+    /** Aslab boleh membuatkan sesi untuk asprak lain (pengajar sesi). Asprak selalu untuk dirinya. */
+    pengajar?: { id: string; nama: string },
   ) {
     if (!currentUser || !isStafLab(currentUser.role)) {
       throw new Error('Hanya asisten yang dapat menambahkan sesi');
     }
+    const untuk = pengajar && isAslabLike(currentUser.role) ? pengajar : { id: currentUser.id, nama: currentUser.nama };
 
     const newDoc = {
       ...data,
-      asistenId: currentUser.id,
+      asistenId: untuk.id,
       // Nama asisten disalin ke dokumen sesi agar praktikan tidak perlu membaca koleksi users.
-      asistenNama: currentUser.nama,
+      asistenNama: untuk.nama,
       asistenCoords: null,
       kodeSesi: null,
       status: 'belum_dibuka' as const,

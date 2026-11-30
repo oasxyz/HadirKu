@@ -60,9 +60,10 @@ service cloud.firestore {
         && request.auth.uid in get(/databases/$(database)/documents/classes/$(kelasId)).data.asprakIds;
     }
 
-    // Boleh mengelola sesi: pembuatnya, atau asprak pengampu kelas sesi itu (lewat kelasId).
+    // Boleh mengelola sesi: aslab, pengajarnya, atau asprak pengampu kelas sesi itu (lewat kelasId).
     function pengelolaSesi(data) {
-      return data.asistenId == request.auth.uid
+      return isAslab()
+        || data.asistenId == request.auth.uid
         || ('kelasId' in data && pengampuKelas(data.kelasId));
     }
 
@@ -172,9 +173,10 @@ service cloud.firestore {
       // Praktikan hanya membaca sesi yang memuat dirinya di pesertaIds; staf lab membaca sesi operasional.
       allow read: if isAsisten() || isPeserta(resource.data);
 
-      // Staf lab membuat sesi untuk dirinya sendiri.
+      // Asprak membuat sesi untuk dirinya sendiri; aslab boleh membuatkan sesi untuk asprak mana pun.
       allow create: if isAsisten()
-        && request.resource.data.asistenId == request.auth.uid
+        && (isAslab() || request.resource.data.asistenId == request.auth.uid)
+        && request.resource.data.asistenId is string
         && request.resource.data.asistenNama is string
         // Matkul & Kelas: aslab bebas; asprak wajib menautkan kelas yang dia ampu.
         && (isAslab()
