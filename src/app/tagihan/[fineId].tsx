@@ -456,16 +456,25 @@ export default function DetailTagihanScreen() {
             ) : null}
           </View>
         ) : !isOwner && isStaff ? (
-          <View style={{ gap: 4 }}>
-            <View style={styles.staffNote}>
-              <Text style={styles.staffNoteText}>
-                Mode pemantauan staf laboratorium. Pembayaran hanya dapat dilakukan oleh praktikan pemilik tagihan.
-              </Text>
-            </View>
+          <View style={{ gap: 8 }}>
+            {fine.status === 'processing' ? (
+              // Keputusan PM 30 Nov 2026: denda yang sedang dibayar tidak bisa dibatalkan.
+              <View style={styles.infoBatal}>
+                <Text style={styles.infoBatalJudul}>Praktikan sedang membayar</Text>
+                <Text style={styles.infoBatalTeks}>
+                  Halaman pembayaran Midtrans sedang terbuka untuk denda ini, jadi denda belum bisa dibatalkan.
+                  Kalau pembayarannya gagal atau kedaluwarsa, tombol batalkan muncul lagi di sini.
+                </Text>
+              </View>
+            ) : (
+              <View style={styles.staffNote}>
+                <Text style={styles.staffNoteText}>
+                  Mode pemantauan staf laboratorium. Pembayaran hanya dapat dilakukan oleh praktikan pemilik tagihan.
+                </Text>
+              </View>
+            )}
             {dendaBisaDibatalkan(fine.status) ? (
               <TombolTebal label="Batalkan denda" varian="teks" onPress={() => setBukaBatal(true)} />
-            ) : fine.status === 'processing' ? (
-              <Text style={styles.staffNoteText}>Praktikan sedang membayar, denda belum bisa dibatalkan.</Text>
             ) : null}
           </View>
         ) : null}

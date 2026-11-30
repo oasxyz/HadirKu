@@ -119,6 +119,14 @@ export function PengajuanIzin() {
     return !sudahPernahAjukan;
   });
 
+  // Sesi di tanggal terpilih yang izinnya sudah ditolak: tidak bisa diajukan ulang (keputusan PM
+  // 30 Nov 2026), jadi praktikan diberi tahu alasannya, bukan sekadar "tidak ada sesi".
+  const sesiIzinDitolak = sessions.filter(
+    (s) =>
+      s.tanggal === selectedDate &&
+      myLeaves.some((lr) => lr.sessionId === s.id && lr.status === 'ditolak'),
+  );
+
   const resetForm = () => {
     setSelectedSessionId(null);
     setAlasan('');
@@ -223,7 +231,9 @@ export function PengajuanIzin() {
           <Text style={styles.ajukanSub}>
             {sesiBisaDiajukan.length > 0
               ? 'Ajukan izin sebelum sesi berakhir.'
-              : 'Tidak ada sesi yang bisa diajukan izin di tanggal ini.'}
+              : sesiIzinDitolak.length > 0
+                ? `Izinmu untuk ${sesiIzinDitolak.map((s) => s.praktikum).join(', ')} sudah ditolak asprak dan tidak bisa diajukan ulang.`
+                : 'Tidak ada sesi yang bisa diajukan izin di tanggal ini.'}
           </Text>
           <Pressable
             onPress={() => setShowForm(true)}
