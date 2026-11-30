@@ -5,6 +5,7 @@ import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AttendanceAction } from '@/components/attendance-action';
 import { ChipInfo } from '@/components/chip-info';
+import { StatusBadge } from '@/components/status-badge';
 import { LocationCheckCard } from '@/components/location-check-card';
 import { PopupKonfirmasi } from '@/components/matkul/popup-konfirmasi';
 import SessionControls from '@/components/session-controls';
@@ -37,20 +38,7 @@ import { usePraktikanList } from '@/hooks/use-users';
 import { formatRentangJam, formatTanggalSingkat } from '@/utils/format';
 import { Logger } from '@/utils/logger';
 import { sesiSudahBerakhir } from '@/utils/sesi';
-import type { Session } from '@/types';
 import { isAslabLike, isStafLab } from '@/types';
-
-// Kotak status berteks putih, warnanya sama dengan kartu Sesi Terdekat di Beranda.
-const LABEL_STATUS: Record<Session['status'], string> = {
-  belum_dibuka: 'Belum dibuka',
-  dibuka: 'Sedang dibuka',
-  ditutup: 'Sudah ditutup',
-};
-const WARNA_STATUS: Record<Session['status'], string> = {
-  belum_dibuka: Palette.textMuted,
-  dibuka: Palette.primary,
-  ditutup: Palette.ink,
-};
 
 export default function SesiDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -157,9 +145,7 @@ export default function SesiDetailScreen() {
           Kanan: ilustrasi duduk di bawah, tidak terdorong oleh panjang chip. */}
       <View style={styles.hero}>
         <View style={styles.heroText}>
-          <View style={[styles.statusBox, { backgroundColor: WARNA_STATUS[session.status] }]}>
-            <Text style={styles.statusText}>{LABEL_STATUS[session.status]}</Text>
-          </View>
+          <StatusBadge status={session.status} />
           <Text style={styles.heroTitle} numberOfLines={2}>
             {session.praktikum}
           </Text>
@@ -358,16 +344,6 @@ const styles = StyleSheet.create({
   },
   heroArt: {
     marginRight: -8,
-  },
-  statusBox: {
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-  },
-  statusText: {
-    color: '#FFFFFF',
-    fontSize: 11,
-    fontWeight: '700',
   },
   heroTitle: {
     color: Palette.text,

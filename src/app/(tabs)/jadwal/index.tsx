@@ -7,6 +7,7 @@ import { ExpandableCalendar } from '@/components/expandable-calendar';
 import { PilihSegmen } from '@/components/kelola/bagian-kelola';
 import { IlustrasiKosong, IlustrasiLaptop, IlustrasiMenunggu } from '@/components/ilustrasi';
 import { KartuKosong } from '@/components/kartu-kosong';
+import { StatusBadge } from '@/components/status-badge';
 import { useTur, type IdTargetTur } from '@/components/tur/tur-context';
 import {
   Avatar,
@@ -27,12 +28,6 @@ import { kelasDiampu, sesiMilik } from '@/utils/kelas-praktikum';
 import { peranTur, sudahLihatTur } from '@/utils/tur';
 
 const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-
-const STATUS_TEXT = {
-  belum_dibuka: 'Belum dibuka',
-  dibuka: 'Sedang dibuka',
-  ditutup: 'Sudah ditutup',
-} as const;
 
 function toIso(date: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0');
@@ -267,17 +262,10 @@ function FeaturedCard({
   const ratio = total === 0 ? 0 : hadir / total;
   const tanggal = fromIso(session.tanggal);
 
-  const isDibuka = session.status === 'dibuka';
-  const isDitutup = session.status === 'ditutup';
-  // Kotak status berteks putih: magenta (dibuka), hitam (ditutup), abu-abu (belum dibuka).
-  const statusBg = isDibuka ? Palette.primary : isDitutup ? Palette.ink : Palette.textMuted;
-
   return (
     <GlassCard style={[styles.featured, styles.featuredGradien]}>
       <View style={styles.featuredText}>
-        <View style={[styles.statusBox, { backgroundColor: statusBg }]}>
-          <Text style={styles.statusText}>{STATUS_TEXT[session.status]}</Text>
-        </View>
+        <StatusBadge status={session.status} />
         <Text style={styles.featuredTitle}>{session.praktikum}</Text>
         <Text style={styles.featuredMeta}>
           {session.kelasLab} · {tanggal.getDate()} {BULAN[tanggal.getMonth()]}
@@ -362,16 +350,6 @@ const styles = StyleSheet.create({
     experimental_backgroundImage:
       'linear-gradient(135deg, rgba(255, 255, 255, 0.88) 0%, rgba(244, 207, 239, 0.8) 100%)',
   } as object,
-  statusBox: {
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-  },
-  statusText: {
-    color: '#FFFFFF',
-    fontSize: 11,
-    fontWeight: '700',
-  },
   featuredTitle: {
     color: Palette.text,
     fontSize: 21,
