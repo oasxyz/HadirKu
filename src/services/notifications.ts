@@ -510,18 +510,42 @@ export function pesanTagihanBaru(
   };
 }
 
-/** SRS4-05: izin diterima membatalkan denda keterlambatan sesi itu → praktikan pemilik denda. */
-export function pesanTagihanDibatalkan(
+/**
+ * Denda alpha (keputusan PM 30 Nov 2026): tidak presensi sampai sesi ditutup tanpa izin diterima.
+ * Dikirim dari HP asprak yang menutup sesi → praktikan yang didenda.
+ */
+export function pesanDendaAlpha(
   fine: { id: string; userId: string; sessionId: string; nominal: number },
   session?: Pick<Session, 'praktikum' | 'kelasLab'>,
 ): PesanNotifikasi {
-  const rupiah = 'Rp' + Math.round(fine.nominal).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  const sesi = session ? ` ${namaSesi(session)}` : '';
+  return {
+    type: 'tagihan_baru',
+    targetUserIds: [fine.userId],
+    title: 'Tagihan denda baru',
+    body: `Kamu tidak hadir di sesi${sesi} tanpa izin. Denda ${rupiah(fine.nominal)} menunggu pembayaran.`,
+    sessionId: fine.sessionId,
+    fineId: fine.id,
+  };
+}
+
+/**
+ * SRS4-05: denda dibatalkan → praktikan pemilik denda. Tanpa `alasan` berarti karena izin diterima;
+ * dengan `alasan` berarti dibatalkan langsung oleh asprak/aslab (mis. izin telat).
+ */
+export function pesanTagihanDibatalkan(
+  fine: { id: string; userId: string; sessionId: string; nominal: number },
+  session?: Pick<Session, 'praktikum' | 'kelasLab'>,
+  alasan?: string,
+): PesanNotifikasi {
   const sesi = session ? ` ${namaSesi(session)}` : '';
   return {
     type: 'tagihan_dibatalkan',
     targetUserIds: [fine.userId],
     title: 'Denda dibatalkan',
-    body: `Denda keterlambatan${sesi} sebesar ${rupiah} dibatalkan karena izinmu diterima.`,
+    body: alasan
+      ? `Denda${sesi} sebesar ${rupiah(fine.nominal)} dibatalkan asprak: ${alasan}`
+      : `Denda${sesi} sebesar ${rupiah(fine.nominal)} dibatalkan karena izinmu diterima.`,
     sessionId: fine.sessionId,
     fineId: fine.id,
   };

@@ -53,7 +53,8 @@ describe('dendaPerluDibatalkan', () => {
   it('hanya denda pending yang dibatalkan saat izin diterima', () => {
     expect(dendaPerluDibatalkan('pending')).toBe(true);
     expect(dendaPerluDibatalkan('paid')).toBe(false);
-    expect(dendaPerluDibatalkan('processing')).toBe(false);
+    expect(dendaPerluDibatalkan('processing')).toBe(true);
+    expect(dendaPerluDibatalkan('expired')).toBe(true);
     expect(dendaPerluDibatalkan('cancelled')).toBe(false);
     expect(dendaPerluDibatalkan(undefined)).toBe(false);
   });

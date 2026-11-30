@@ -25,6 +25,7 @@ import { useAuth } from '@/context/auth-context';
 import { useFines } from '@/hooks/use-fines';
 import { usePayments } from '@/hooks/use-payments';
 import { isStafLab, type Fine, type FineStatus, type PaymentStatus } from '@/types';
+import { keteranganDenda } from '@/utils/denda-alpha';
 
 type FilterStatus = 'semua' | 'menunggu' | 'berhasil' | 'gagal' | 'dibatalkan';
 
@@ -358,7 +359,7 @@ function FineCard({ fine, onPress }: { fine: Fine; onPress: () => void }) {
           {fine.praktikum || 'Praktikum'}
         </Text>
         <Text style={styles.fineSub} numberOfLines={1}>
-          {formatWaktuSingkat(fine.createdAt)} · terlambat {fine.jumlahMenitTerlambat} menit
+          {formatWaktuSingkat(fine.createdAt)} · {keteranganDenda(fine).toLowerCase()}
         </Text>
       </View>
       <View style={{ alignItems: 'flex-end', gap: 2 }}>

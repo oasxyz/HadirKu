@@ -10,6 +10,7 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { IlustrasiTagihan } from '@/components/dashboard/ilustrasi-dashboard';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { TombolTebal } from '@/components/matkul/popup-konfirmasi';
+import { LembarBatalDenda } from '@/components/denda/lembar-batal-denda';
 import { IlustrasiStrukBeres } from '@/components/tagihan/ilustrasi-tagihan-kosong';
 import { useToast } from '@/components/toast';
 import {
@@ -36,6 +37,7 @@ import {
 } from '@/services/payment';
 import { isStafLab, type FineStatus, type PaymentStatus } from '@/types';
 import { formatRentangJam, formatTanggal } from '@/utils/format';
+import { dendaBisaDibatalkan, isDendaAlpha } from '@/utils/denda-alpha';
 import { buildSessionSnapshot } from '@/utils/keterlambatan';
 import { Logger } from '@/utils/logger';
 
@@ -143,6 +145,7 @@ export default function DetailTagihanScreen() {
   const [refreshing, setRefreshing] = useState(false);
   // Pesan galat aksi kini tampil sebagai toast dari atas; nilainya tidak lagi dirender di halaman.
   const [, setActionError] = useState<string | null>(null);
+  const [bukaBatal, setBukaBatal] = useState(false);
 
   const isSubmittingRef = useRef<boolean>(false);
   const isRefreshingRef = useRef<boolean>(false);
@@ -377,7 +380,9 @@ export default function DetailTagihanScreen() {
     { label: 'Kelas', value: sessionSnapshot.kelasLab },
     { label: 'Laboratorium', value: sessionSnapshot.labNama },
     ...(jadwalSesiText !== '-' ? [{ label: 'Jadwal Sesi', value: jadwalSesiText }] : []),
-    { label: 'Keterlambatan', value: `${fine.jumlahMenitTerlambat} menit` },
+    isDendaAlpha(fine)
+      ? { label: 'Penyebab', value: 'Tidak hadir tanpa izin' }
+      : { label: 'Keterlambatan', value: `${fine.jumlahMenitTerlambat} menit` },
     { label: 'Waktu Terbit', value: formatWaktuLengkap(fine.createdAt) },
     { label: 'Waktu Lunas', value: waktuLunasText },
     ...(latestPayment?.paymentType
@@ -403,12 +408,32 @@ export default function DetailTagihanScreen() {
               {sessionSnapshot.praktikum}
               {sessionSnapshot.kelasLab && sessionSnapshot.kelasLab !== '-' ? ` · Kelas ${sessionSnapshot.kelasLab}` : ''}
             </Text>
-            <Text style={styles.heroDescription}>{statusMeta.description}</Text>
+            <Text style={styles.heroDescription}>
+              {fine.status === 'cancelled' && fine.cancelledReason
+                ? `Dibatalkan: ${fine.cancelledReason}`
+                : isDendaAlpha(fine) && fine.status === 'pending'
+                  ? 'Kamu tidak hadir sampai sesi ditutup dan tidak punya izin yang diterima.'
+                  : statusMeta.description}
+            </Text>
           </View>
           <View style={{ marginRight: -6 }}>
             {fine.status === 'paid' ? <IlustrasiStrukBeres lebar={96} /> : <IlustrasiTagihan lebar={92} />}
           </View>
         </View>
+
+        {/* Keterangan untuk praktikan: denda bisa dibatalkan asprak bila ada alasan (keputusan PM). */}
+        {isOwner && dendaBisaDibatalkan(fine.status) ? (
+          <View style={styles.infoBatal}>
+            <Text style={styles.infoBatalJudul}>Ada alasan mendesak?</Text>
+            <Text style={styles.infoBatalTeks}>
+              {isDendaAlpha(fine)
+                ? 'Kalau kamu tidak bisa hadir karena hal mendesak, sampaikan ke asprak'
+                : 'Kalau kamu telat karena hal mendesak, sampaikan izin telat ke asprak'}
+              {matchedSession?.asistenNama ? ` (${matchedSession.asistenNama})` : ''} sebelum membayar. Asprak bisa
+              membatalkan denda ini, dan alasannya akan muncul di halaman ini.
+            </Text>
+          </View>
+        ) : null}
 
         {/* Aksi pembayaran (khusus pemilik tagihan). Kabar gagal muncul sebagai notifikasi dari atas. */}
         {canPay || canRefresh ? (
@@ -431,12 +456,18 @@ export default function DetailTagihanScreen() {
             ) : null}
           </View>
         ) : !isOwner && isStaff ? (
-          <View style={styles.staffNote}>
-            <Text style={styles.staffNoteText}>
-              Mode pemantauan staf laboratorium. Pembayaran hanya dapat dilakukan oleh praktikan pemilik tagihan.
-            </Text>
+          <View style={{ gap: 4 }}>
+            <View style={styles.staffNote}>
+              <Text style={styles.staffNoteText}>
+                Mode pemantauan staf laboratorium. Pembayaran hanya dapat dilakukan oleh praktikan pemilik tagihan.
+              </Text>
+            </View>
+            {dendaBisaDibatalkan(fine.status) ? (
+              <TombolTebal label="Batalkan denda" varian="teks" onPress={() => setBukaBatal(true)} />
+            ) : null}
           </View>
         ) : null}
+        <LembarBatalDenda fine={bukaBatal ? fine : null} onTutup={() => setBukaBatal(false)} />
 
         {/* Rincian informasi sesi & tagihan, satu kartu kaca dengan garis pemisah */}
         <SectionTitle title="Rincian Tagihan" />
@@ -517,6 +548,9 @@ const styles = StyleSheet.create({
   heroPraktikum: { color: Palette.text, fontSize: 14, fontWeight: '700' },
   heroDescription: { color: Palette.textSecondary, fontSize: 12, lineHeight: 17 },
   actionsBox: { gap: 4 },
+  infoBatal: { backgroundColor: Palette.lavender, borderRadius: 18, gap: 4, paddingHorizontal: 14, paddingVertical: 12 },
+  infoBatalJudul: { color: Palette.text, fontSize: 13.5, fontWeight: '700' },
+  infoBatalTeks: { color: Palette.text, fontSize: 12.5, lineHeight: 18 },
   staffNote: { backgroundColor: Palette.lavender, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 11 },
   staffNoteText: { color: Palette.text, fontSize: 12.5, lineHeight: 18 },
   kartuKaca: {

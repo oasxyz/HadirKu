@@ -13,9 +13,12 @@ export type HasilPutuskanIzin = {
   dendaDibatalkan: { id: string; userId: string; sessionId: string; nominal: number } | null;
 };
 
-/** Status denda yang ikut dibatalkan saat izin diterima (SRS4-05: hanya yang masih pending). */
+/**
+ * Status denda yang ikut dibatalkan saat izin diterima. SRS Sprint 4 alur 3: batal selama belum
+ * dibayar, jadi termasuk processing/gagal/kedaluwarsa (bukan hanya pending).
+ */
 export function dendaPerluDibatalkan(status: unknown): boolean {
-  return status === 'pending';
+  return status === 'pending' || status === 'processing' || status === 'failed' || status === 'expired';
 }
 
 export async function putuskanIzin(params: {

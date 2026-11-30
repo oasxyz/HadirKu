@@ -9,6 +9,12 @@
 // Sesi diarsipkan bila (SRS Sprint 4 poin 10 "Auto-Hapus Sesi Selesai"):
 //   - status `ditutup` dan sudah ditutup lebih dari 24 jam, ATAU
 //   - jamSelesai sesi sudah lewat lebih dari 24 jam (termasuk sesi yang lupa ditutup).
+//
+// Denda alpha (keputusan PM 30 Nov 2026): sebelum diarsipkan, sesi yang pernah dibuka (status
+// `dibuka`/`ditutup`) dan jam selesainya sudah lewat mendenda peserta yang tidak presensi dan
+// tidak punya izin diterima, nominal sama dengan denda telat lab. Ini cadangan bila HP asprak
+// tidak sempat membuatnya saat menutup sesi. `create()` gagal bila denda sudah ada, jadi aman
+// dijalankan berulang.
 
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 
@@ -62,6 +68,67 @@ export function perluDiarsipkan(sesi: SesiUntukArsip, sekarangMs: number): boole
   return false;
 }
 
+const DENDA_DEFAULT = 10_000;
+
+/** Sesi yang perlu dicek denda alphanya: pernah dibuka, jam selesai lewat, belum diarsipkan. */
+export function perluDendaAlpha(sesi: SesiUntukArsip, sekarangMs: number): boolean {
+  if (sesi.diarsipkan === true) return false;
+  if (sesi.status !== "dibuka" && sesi.status !== "ditutup") return false;
+  const selesai = waktuSelesaiMs(sesi);
+  return selesai !== null && selesai < sekarangMs;
+}
+
+async function buatDendaAlphaSesi(
+  db: ReturnType<typeof adminDb>,
+  sessionId: string,
+  sesi: Record<string, unknown>,
+): Promise<number> {
+  const peserta = Array.isArray(sesi.pesertaIds)
+    ? [...new Set(sesi.pesertaIds.filter((x): x is string => typeof x === "string"))]
+    : [];
+  if (peserta.length === 0) return 0;
+  const labId = typeof sesi.labId === "string" ? sesi.labId : null;
+  let nominal = DENDA_DEFAULT;
+  if (labId) {
+    const lab = await db.collection("labs").doc(labId).get();
+    const n = lab.get("dendaPerKelambatan") ?? lab.get("dendaNominal");
+    if (typeof n === "number" && n > 0) nominal = n;
+  }
+  const waktu = new Date().toISOString();
+  let dibuat = 0;
+  for (const uid of peserta) {
+    const id = `${sessionId}_${uid}`;
+    const [hadir, izin] = await Promise.all([
+      db.collection("attendances").doc(id).get(),
+      db.collection("leaveRequests").doc(id).get(),
+    ]);
+    if (hadir.exists) continue;
+    if (izin.exists && izin.get("status") === "diterima") continue;
+    try {
+      await db.collection("fines").doc(id).create({
+        sessionId,
+        userId: uid,
+        ...(labId ? { labId } : {}),
+        praktikum: sesi.praktikum ?? "Praktikum",
+        kelasLab: sesi.kelasLab ?? "-",
+        jumlahMenitTerlambat: 0,
+        jenis: "alpha",
+        nominal,
+        status: "pending",
+        createdAt: waktu,
+        updatedAt: waktu,
+        midtransOrderId: null,
+        snapToken: null,
+        snapRedirectUrl: null,
+      });
+      dibuat += 1;
+    } catch {
+      // Denda sudah ada (telat, alpha dari HP asprak, atau run cron sebelumnya): lewati.
+    }
+  }
+  return dibuat;
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   // Hanya GET (biar gampang dipanggil cron-job.org) atau POST
   if (req.method !== "GET" && req.method !== "POST") {
@@ -81,6 +148,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const db = adminDb();
     const sekarang = Date.now();
     const snap = await db.collection("sessions").get();
+
+    let dendaAlpha = 0;
+    for (const d of snap.docs) {
+      if (perluDendaAlpha(d.data() as SesiUntukArsip, sekarang)) {
+        dendaAlpha += await buatDendaAlphaSesi(db, d.id, d.data());
+      }
+    }
+
     const target = snap.docs.filter((d) => perluDiarsipkan(d.data() as SesiUntukArsip, sekarang));
 
     const waktu = new Date(sekarang).toISOString();
@@ -92,8 +167,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       await batch.commit();
     }
 
-    console.log(`[cleanup-sessions] ${target.length} sesi diarsipkan dari ${snap.size}`);
-    return res.status(200).json({ archived: target.length, checked: snap.size });
+    console.log(`[cleanup-sessions] ${target.length} sesi diarsipkan dari ${snap.size}, ${dendaAlpha} denda alpha dibuat`);
+    return res.status(200).json({ archived: target.length, checked: snap.size, dendaAlpha });
   } catch (err) {
     console.error("[cleanup-sessions] gagal", err);
     return res.status(500).json({ error: (err as Error).message });

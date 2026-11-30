@@ -11,13 +11,17 @@ import { useToast } from '@/components/toast';
 import { Badge, type BadgeTone, DigitBoxes, MoneyText } from '@/components/ui';
 import { Palette, Spacing } from '@/constants/theme';
 import { useCurrentUser } from '@/context/auth-context';
+import { LembarBatalDenda } from '@/components/denda/lembar-batal-denda';
 import { useFines } from '@/hooks/use-fines';
+import { useLabs } from '@/hooks/use-labs';
 import { useSessionCode } from '@/hooks/use-session-code';
 import { useSessions } from '@/hooks/use-sessions';
 import { usePraktikanList } from '@/hooks/use-users';
+import { buatDendaAlpha } from '@/services/denda';
 import { COLLECTIONS, db } from '@/services/firebase';
 import { kirimNotifikasi, pesanSesiDibuka } from '@/services/notifications';
 import { isStafLab, type Attendance, type Fine, type FineStatus, type User } from '@/types';
+import { dendaBisaDibatalkan, keteranganDenda } from '@/utils/denda-alpha';
 import { Logger } from '@/utils/logger';
 import { getBatasTutupSesi, sesiSudahBerakhir } from '@/utils/sesi';
 import { jendelaBukaSesi, MENIT_BUKA_LEBIH_AWAL } from '@/utils/waktu-sesi';
@@ -46,6 +50,8 @@ export default function SessionControls({ sessionId }: { sessionId: string }) {
   const isStaff = isStafLab(currentUser?.role);
   const { sessions, attendances, updateSession } = useSessions();
   const { praktikanList } = usePraktikanList();
+  const { labs } = useLabs();
+  const [dendaDibatalkan, setDendaDibatalkan] = useState<{ fine: Fine; nama: string } | null>(null);
   const kodeSesi = useSessionCode(sessionId);
   const { fines, loading: finesLoading, error: finesError } = useFines({
     sessionId,
@@ -66,12 +72,20 @@ export default function SessionControls({ sessionId }: { sessionId: string }) {
     return () => clearInterval(timer);
   }, []);
 
+  const labSesi = labs.find((l) => l.id === session?.labId);
   const tutupSesi = useCallback(async () => {
     await updateSession(sessionId, {
       status: 'ditutup',
       asistenCoords: null,
     });
-  }, [sessionId, updateSession]);
+    // Keputusan PM (30 Nov 2026): peserta yang tidak presensi dan tidak punya izin diterima kena
+    // denda alpha dengan nominal sama seperti denda telat lab ini. Berjalan di latar belakang.
+    if (session) {
+      buatDendaAlpha({ ...session, status: 'ditutup' }, labSesi?.dendaPerKelambatan).catch((err) =>
+        Logger.error('FIRESTORE', 'DENDA_ALPHA_TUTUP_SESI', err),
+      );
+    }
+  }, [sessionId, updateSession, session, labSesi?.dendaPerKelambatan]);
 
   useEffect(() => {
     if (!session || session.status !== 'dibuka') return;
@@ -236,12 +250,20 @@ export default function SessionControls({ sessionId }: { sessionId: string }) {
         </View>
 
         {isStaff ? (
-          <SessionFinesCard
-            rows={participantFineRows}
-            fines={fines}
-            loading={finesLoading}
-            error={finesError}
-          />
+          <>
+            <SessionFinesCard
+              rows={participantFineRows}
+              fines={fines}
+              loading={finesLoading}
+              error={finesError}
+              onBatal={(fine, nama) => setDendaDibatalkan({ fine, nama })}
+            />
+            <LembarBatalDenda
+              fine={dendaDibatalkan?.fine ?? null}
+              namaPraktikan={dendaDibatalkan?.nama}
+              onTutup={() => setDendaDibatalkan(null)}
+            />
+          </>
         ) : null}
       </View>
     );
@@ -289,12 +311,20 @@ export default function SessionControls({ sessionId }: { sessionId: string }) {
         </View>
 
         {isStaff ? (
-          <SessionFinesCard
-            rows={participantFineRows}
-            fines={fines}
-            loading={finesLoading}
-            error={finesError}
-          />
+          <>
+            <SessionFinesCard
+              rows={participantFineRows}
+              fines={fines}
+              loading={finesLoading}
+              error={finesError}
+              onBatal={(fine, nama) => setDendaDibatalkan({ fine, nama })}
+            />
+            <LembarBatalDenda
+              fine={dendaDibatalkan?.fine ?? null}
+              namaPraktikan={dendaDibatalkan?.nama}
+              onTutup={() => setDendaDibatalkan(null)}
+            />
+          </>
         ) : null}
 
         <ConfirmationModal
@@ -362,11 +392,14 @@ function SessionFinesCard({
   fines,
   loading,
   error,
+  onBatal,
 }: {
   rows: ParticipantFineRow[];
   fines: Fine[];
   loading: boolean;
   error: string | null;
+  /** Staf: buka lembar Batalkan denda (alasan wajib). */
+  onBatal?: (fine: Fine, nama: string) => void;
 }) {
   const activeTotalNominal = fines.reduce(
     (sum, item) => (item.status === 'cancelled' ? sum : sum + item.nominal),
@@ -384,7 +417,7 @@ function SessionFinesCard({
           <Text style={styles.cardTitle}>Status Denda Peserta</Text>
           <Text style={styles.cardDescription}>
             {fines.length > 0
-              ? `${fines.length} peserta terlambat · ${pendingCount} belum lunas · ${paidCount} lunas`
+              ? `${fines.length} denda (telat/alpha) · ${pendingCount} belum lunas · ${paidCount} lunas`
               : 'Pantauan keterlambatan dan tagihan denda pada sesi ini.'}
           </Text>
         </View>
@@ -422,9 +455,7 @@ function SessionFinesCard({
                   </Text>
                   <Text style={styles.fineRowMeta} numberOfLines={1}>
                     {row.nim ? `${row.nim} · ` : ''}
-                    {fine
-                      ? `Terlambat ${fine.jumlahMenitTerlambat} menit`
-                      : 'Hadir tepat waktu'}
+                    {fine ? keteranganDenda(fine) : 'Hadir tepat waktu'}
                   </Text>
                 </View>
 
@@ -437,6 +468,15 @@ function SessionFinesCard({
                         style={styles.fineRowMoney}
                       />
                       <Badge label={statusMeta.label} tone={statusMeta.tone} />
+                      {onBatal && dendaBisaDibatalkan(fine.status) ? (
+                        <Pressable
+                          onPress={() => onBatal(fine, row.nama)}
+                          hitSlop={8}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Batalkan denda ${row.nama}`}>
+                          <Text style={styles.batalTeks}>Batalkan</Text>
+                        </Pressable>
+                      ) : null}
                     </>
                   ) : (
                     <Badge label="Tanpa Denda" tone="outline" />
@@ -645,6 +685,7 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
     gap: 4,
   },
+  batalTeks: { color: Palette.textSecondary, fontSize: 12, fontWeight: '700', textDecorationLine: 'underline' },
   fineRowMoney: {
     alignSelf: 'flex-end',
   },
