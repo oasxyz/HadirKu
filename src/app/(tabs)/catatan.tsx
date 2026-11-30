@@ -1,4 +1,5 @@
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import {
   LABEL_STATUS_KEHADIRAN,
@@ -32,6 +33,9 @@ export default function CatatanScreen() {
   const { sessions, attendances, loading: sessLoading } = useSessions();
   const { leaveRequests, loading: lrLoading } = useLeaveRequests();
 
+  // Kotak ringkasan bisa diketuk untuk menyaring Riwayat Sesi, sama seperti di Rekap asprak.
+  const [filter, setFilter] = useState<FinalAttendanceStatus | null>(null);
+
   const loading = sessLoading || lrLoading;
   const currentUserId = currentUser?.id ?? '';
 
@@ -62,6 +66,7 @@ export default function CatatanScreen() {
     );
 
   const summary = ringkasKehadiran(myRows.map((row) => row.status));
+  const barisTampil = filter ? myRows.filter((row) => row.status === filter) : myRows;
 
   if (myRows.length === 0) {
     return (
@@ -89,10 +94,15 @@ export default function CatatanScreen() {
           <IlustrasiPapanKlip lebar={88} />
         </View>
         <View style={styles.summaryGrid}>
-          <SummaryCell status="hadir" count={summary.hadir} />
-          <SummaryCell status="sakit" count={summary.sakit} />
-          <SummaryCell status="izin" count={summary.izin} />
-          <SummaryCell status="alpha" count={summary.alpha} />
+          {(['hadir', 'sakit', 'izin', 'alpha'] as const).map((status) => (
+            <SummaryBox
+              key={status}
+              status={status}
+              count={summary[status]}
+              selected={filter === status}
+              onPress={() => setFilter(filter === status ? null : status)}
+            />
+          ))}
         </View>
         {summary.belum_hadir > 0 && (
           <Text style={styles.belumHint}>
@@ -101,23 +111,64 @@ export default function CatatanScreen() {
         )}
       </GlassCard>
 
-      <SectionTitle title="Riwayat Sesi" />
+      <SectionTitle
+        title={filter ? `Sesi ${LABEL_STATUS_KEHADIRAN[filter]}` : 'Riwayat Sesi'}
+        right={
+          filter ? (
+            <Pressable
+              onPress={() => setFilter(null)}
+              hitSlop={8}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.resetButton, pressed && styles.pressed]}>
+              <Text style={styles.resetText}>Tampilkan semua</Text>
+            </Pressable>
+          ) : undefined
+        }
+      />
 
-      <View style={{ gap: Spacing.two }}>
-        {myRows.map(({ session, status }) => (
-          <SessionRow key={session.id} session={session} status={status} />
-        ))}
-      </View>
+      {barisTampil.length === 0 ? (
+        <GlassCard style={styles.emptyCard}>
+          <IlustrasiKosong lebar={96} />
+          <Text style={styles.emptyText}>
+            Belum ada sesi berstatus {filter ? LABEL_STATUS_KEHADIRAN[filter] : ''}.
+          </Text>
+        </GlassCard>
+      ) : (
+        <View style={{ gap: Spacing.two }}>
+          {barisTampil.map(({ session, status }) => (
+            <SessionRow key={session.id} session={session} status={status} />
+          ))}
+        </View>
+      )}
     </Screen>
   );
 }
 
-function SummaryCell({ status, count }: { status: FinalAttendanceStatus; count: number }) {
+/** Kotak ringkasan yang bisa diketuk untuk menyaring (gaya sama dengan SummaryBox di Rekap). */
+function SummaryBox({
+  status,
+  count,
+  selected,
+  onPress,
+}: {
+  status: FinalAttendanceStatus;
+  count: number;
+  selected: boolean;
+  onPress: () => void;
+}) {
+  const label = LABEL_STATUS_KEHADIRAN[status];
   return (
-    <View style={styles.summaryCell}>
-      <Text style={[styles.summaryCount, { color: WARNA_ANGKA_STATUS[status] }]}>{count}</Text>
-      <Text style={styles.summaryLabel}>{LABEL_STATUS_KEHADIRAN[status]}</Text>
-    </View>
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
+      accessibilityLabel={`${label} ${count} sesi, ketuk untuk menyaring riwayat`}
+      style={({ pressed }) => [styles.summaryBox, selected && styles.summaryBoxSelected, pressed && styles.pressed]}>
+      <Text style={[styles.summaryCount, { color: selected ? '#FFFFFF' : WARNA_ANGKA_STATUS[status] }]}>{count}</Text>
+      <Text style={[styles.summaryLabel, selected && styles.summaryLabelSelected]} numberOfLines={1}>
+        {label}
+      </Text>
+    </Pressable>
   );
 }
 
@@ -173,11 +224,37 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 8,
   },
-  summaryCell: {
-    flex: 1,
+  summaryBox: {
     alignItems: 'center',
+    backgroundColor: '#F7F6FB',
+    borderColor: Palette.border,
+    borderRadius: 18,
+    borderWidth: 1,
+    flex: 1,
     gap: 2,
-    paddingVertical: 8,
+    paddingHorizontal: 4,
+    paddingVertical: 14,
+  },
+  summaryBoxSelected: {
+    backgroundColor: Palette.ink,
+    borderColor: Palette.ink,
+  },
+  summaryLabelSelected: {
+    color: '#FFFFFF',
+  },
+  pressed: {
+    opacity: 0.75,
+  },
+  resetButton: {
+    backgroundColor: Palette.lavender,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  resetText: {
+    color: Palette.text,
+    fontSize: 12,
+    fontWeight: '700',
   },
   summaryCount: {
     fontSize: 24,
