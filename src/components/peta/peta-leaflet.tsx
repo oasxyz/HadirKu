@@ -1,7 +1,7 @@
 'use dom';
 
 // SRS3-03 (PIC B — Annis): kanvas peta tab Peta, digambar Leaflet di dalam DOM component
-// (tanpa kunci Google). Tile Esri warna asli; pin tetes
+// (tanpa kunci Google). Tampilannya mengikuti mockup HadirKu: peta pastel keunguan, pin tetes
 // magenta bila ada praktikum berlangsung (hitam bila tidak), lingkaran radius, dan titik
 // pengguna ungu. Komponen ini hanya menggambar; data dan logika ada di src/app/(tabs)/peta.tsx.
 // Komponen Leaflet milik PM (src/components/leaflet-map.tsx) tetap dipakai untuk Kelola Lab.
@@ -48,14 +48,26 @@ const INK = '#17151C';
 const UNGU = '#6B4FA0';
 const PUSAT_AWAL: [number, number] = [-7.0486, 110.4411];
 
-// Tile Esri World Street Map, warna asli (tanpa filter). Dicek 30 Nov 2026: CARTO Voyager kini
-// menampilkan "API KEY REQUIRED" dan tile standar OpenStreetMap menolak aplikasi ("Access blocked",
-// 403), jadi Esri satu-satunya tile peta jalan yang bisa dipakai tanpa kunci.
+// Tile Esri World Street Map (tanpa kunci). CARTO kini mewajibkan API key dan server
+// OpenStreetMap memblokir aplikasi, jadi keduanya tidak dipakai.
+// Dua lapisan dari tile yang sama:
+// 1. Dasar: dibuat abu, kontras dinaikkan di sekitar nada terang sehingga jalan tetap putih
+//    sedangkan blok di antara jalan sedikit lebih gelap, lalu diberi warna lavender yang
+//    mendekati #ECE8F1 (warna latar peta di mockup). Bagian "invert → brightness(2.5) →
+//    brightness(0.4) → invert" memberi batas bawah kecerahan (~0.6), supaya jalan besar yang
+//    aslinya oranye/kuning tampil ungu keabu-abuan, bukan garis hitam, saat peta di-zoom jauh.
+//    Efek sampingnya tulisan ikut pudar.
+// 2. Label: tile hitam-putih berkontras tinggi dengan mix-blend-mode multiply. Bagian putih jadi
+//    "tembus", jadi yang tersisa hanya tulisan nama jalan berwarna gelap di atas lapisan dasar.
+//    Hanya tampil mulai zoom 17: di zoom lebih jauh, tulisan Esri sama gelapnya dengan garis
+//    tepi jalan, sehingga filter ikut menghitamkan jaringan jalan dan menabrak tulisan.
 const TILE_URL =
   'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
 const GAYA = `
-  html, body { margin: 0; padding: 0; background: #F2F2F0; }
-  .leaflet-container { background: #F2F2F0; font-family: system-ui, sans-serif; }
+  html, body { margin: 0; padding: 0; background: #ECE8F1; }
+  .leaflet-container { background: #ECE8F1; font-family: system-ui, sans-serif; }
+  .tile-dasar { filter: grayscale(1) brightness(0.6) contrast(4) brightness(1.14) invert(1) brightness(2.5) brightness(0.4) invert(1) sepia(0.2) hue-rotate(218deg) saturate(1); }
+  .tile-label { filter: grayscale(1) contrast(3); mix-blend-mode: multiply; }
   .leaflet-control-attribution { font-size: 9px; background: rgba(255,255,255,0.7) !important; }
   .pin-hadirku { background: none; border: none; }
 `;
@@ -136,12 +148,19 @@ export default function PetaLeaflet({
       zoomControl: false,
       attributionControl: true,
     });
-    // Esri belum punya tile detail di atas zoom 17 untuk area kampus, jadi zoom lebih dekat
-    // memakai tile zoom 17 yang diperbesar.
+    // Esri belum punya tile detail di atas zoom 17 untuk area kampus ("Map data not yet
+    // available"), jadi zoom lebih dekat memakai tile zoom 17 yang diperbesar.
     const tile = L.tileLayer(TILE_URL, {
+      className: 'tile-dasar',
       maxZoom: 19,
       maxNativeZoom: 17,
       attribution: 'Tiles &copy; Esri',
+    }).addTo(peta);
+    L.tileLayer(TILE_URL, {
+      className: 'tile-label',
+      minZoom: 17,
+      maxZoom: 19,
+      maxNativeZoom: 17,
     }).addTo(peta);
     lapisanRef.current = L.layerGroup().addTo(peta);
     petaRef.current = peta;
