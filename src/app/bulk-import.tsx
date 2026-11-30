@@ -234,7 +234,6 @@ export default function BulkImportScreen() {
 
           {/* Kartu atas: apa yang diimpor (judul, aturan singkat, ilustrasi) */}
           <KartuFitur
-            label={activeRows.length === 0 ? 'Langkah 1 · siapkan CSV' : 'Langkah 2 · periksa baris'}
             judul={info.judul}
             ilustrasi={<IlustrasiPapanKlip lebar={84} />}>
             <Text style={styles.guideDesc}>{info.keterangan}</Text>

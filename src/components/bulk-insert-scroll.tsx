@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { LembarBawah } from '@/components/dashboard/lembar-bawah';
-import { GarisMagenta, Isian, KartuKaca, PesanGalat, PilihSegmen, ProgresIsian } from '@/components/kelola/bagian-kelola';
+import { Isian, PesanGalat, PilihSegmen, ProgresIsian } from '@/components/kelola/bagian-kelola';
 import { GridKelas } from '@/components/matkul/lembar-matkul';
 import { TombolTebal } from '@/components/matkul/popup-konfirmasi';
 import { namaLabSingkat } from '@/components/peta/aktivitas-lab';
@@ -56,11 +56,7 @@ export function BulkInsertScroll({
 
   const knownLabIds = knownLabs.map((l) => l.id);
 
-  const countAccepted = rows.filter(
-    (r) => r.valid && (r.decision === 'accepted' || r.decision === 'edited'),
-  ).length;
   const countInvalid = rows.filter((r) => !r.valid && r.decision !== 'rejected').length;
-  const countRejected = rows.filter((r) => r.decision === 'rejected').length;
 
   function openEditModal(row: BulkDraftRow) {
     setEditingIndex(row.rowIndex);
@@ -187,30 +183,39 @@ export function BulkInsertScroll({
     }
   }
 
-  function renderRowText(row: BulkDraftRow): { title: string; subtitle: string } {
+  /** Teks satu baris: judul (nama saja), sub (data utama), detail (email/ID, lebih redup). */
+  function renderRowText(row: BulkDraftRow): { title: string; subtitle: string; detail: string } {
     if (kind === 'lab') {
       const p = row.payload as ParsedLabPayload;
-      const kelasStr = p.subKelas.length > 0 ? ` · Kelas ${p.subKelas.join(', ')}` : '';
       return {
-        title: `${p.namaLab || '(Tanpa Nama)'} (${p.id || '-'})`,
-        subtitle: `Radius ${p.radiusMeter}m · Grace ${p.gracePeriodMenit}m · ${formatRupiah(p.dendaNominal)}${kelasStr}`,
+        title: p.namaLab || '(Tanpa Nama)',
+        subtitle: `${p.radiusMeter} m · telat ${p.gracePeriodMenit} mnt · ${formatRupiah(p.dendaNominal)}`,
+        detail: `ID ${p.id || '-'}${p.subKelas.length > 0 ? ` · Kelas ${p.subKelas.join(', ')}` : ''}`,
       };
     }
     if (kind === 'praktikan') {
       const p = row.payload as ParsedPraktikanPayload;
       return {
-        title: `${p.nama || '(Tanpa Nama)'} · ${p.nim || '-'}`,
-        subtitle: `${p.email || '-'} · Kelas ${p.kelas || '-'}`,
+        title: p.nama || '(Tanpa Nama)',
+        subtitle: `${p.nim || '-'} · Kelas ${p.kelas || '-'}`,
+        detail: p.email || '-',
       };
     }
     const p = row.payload as ParsedAsprakPayload;
     return {
-      title: `${p.nama || '(Tanpa Nama)'} · ${p.nim || '-'}`,
-      subtitle: `${p.email || '-'} · Kelas ${p.kelas || '-'} · Lab: ${p.labId || '-'}`,
+      title: p.nama || '(Tanpa Nama)',
+      subtitle: `${p.nim || '-'} · Kelas ${p.kelas || '-'} · ${p.labId || '-'}`,
+      detail: p.email || '-',
     };
   }
 
-  const total = rows.length;
+  // Status tampilan tiap baris, dipakai kotak filter dan daftar.
+  const [filterBaris, setFilterBaris] = useState<StatusBaris | null>(null);
+  const hitungStatus: Record<StatusBaris, number> = { siap: 0, perlu: 0, belum: 0, tolak: 0 };
+  rows.forEach((r) => {
+    hitungStatus[statusBaris(r)] += 1;
+  });
+  const barisTampil = filterBaris ? rows.filter((r) => statusBaris(r) === filterBaris) : rows;
 
   // Bilah kemajuan lembar edit: isian wajib yang sudah terisi.
   const wajib =
@@ -228,67 +233,78 @@ export function BulkInsertScroll({
 
   return (
     <View style={styles.wrapper}>
-      {/* Ringkasan & Aksi Massal, bergaya kartu kaca Dashboard */}
-      <KartuKaca>
-        <View style={styles.angkaBaris}>
-          <Angka nilai={countAccepted} label="Siap" magenta />
-          <Angka nilai={countInvalid} label="Perlu edit" garis />
-          <Angka nilai={countRejected} label="Ditolak" garis />
+      {/* Ringkasan & Aksi Massal: kotak filter seperti kotak Hadir/Sakit/Izin/Belum Hadir di Rekap.
+          Ketuk kotak untuk menyaring daftar, ketuk lagi untuk menampilkan semua. */}
+      <View style={styles.ringkas}>
+        <View style={styles.kotakBaris}>
+          {KOTAK_FILTER.map((k) => (
+            <KotakFilter
+              key={k.nilai}
+              label={k.label}
+              nilai={hitungStatus[k.nilai]}
+              warna={k.warna}
+              terpilih={filterBaris === k.nilai}
+              onPress={() => setFilterBaris(filterBaris === k.nilai ? null : k.nilai)}
+            />
+          ))}
         </View>
-        <GarisMagenta persen={total ? (countAccepted / total) * 100 : 0} />
         <View style={styles.massal}>
-          <Pressable onPress={handleAcceptAllValid} hitSlop={6} accessibilityRole="button">
-            <Text style={styles.tautan}>Terima semua valid</Text>
+          <Pressable
+            onPress={handleAcceptAllValid}
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.massalTombol, styles.tombolBarisHitam, pressed && styles.tombolDitekan]}>
+            <Text style={[styles.tombolBarisTeks, { color: '#FFFFFF' }]}>Terima semua valid</Text>
           </Pressable>
           {countInvalid > 0 ? (
-            <Pressable onPress={handleRejectAllInvalid} hitSlop={6} accessibilityRole="button">
-              <Text style={[styles.tautan, { color: Palette.textSecondary }]}>Tolak semua invalid</Text>
+            <Pressable
+              onPress={handleRejectAllInvalid}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.massalTombol, pressed && styles.tombolDitekan]}>
+              <Text style={styles.tombolBarisTeks}>Tolak yang salah</Text>
             </Pressable>
           ) : null}
         </View>
-      </KartuKaca>
+      </View>
 
-      {/* Daftar Baris CSV */}
+      {/* Daftar Baris CSV: satu kartu per baris. Kode kiri = nomor baris CSV, status teks di kanan,
+          aksi kecil rata kanan (Tolak teks, Edit putih, Terima hitam). */}
       <View style={styles.list}>
-        {rows.map((row) => {
-          const { title, subtitle } = renderRowText(row);
+        {barisTampil.length === 0 ? (
+          <Text style={styles.kosong}>Tidak ada baris dengan status ini. Ketuk kotaknya lagi untuk menampilkan semua.</Text>
+        ) : null}
+        {barisTampil.map((row) => {
+          const { title, subtitle, detail } = renderRowText(row);
           const diterima = row.decision === 'accepted' || row.decision === 'edited';
           const ditolak = row.decision === 'rejected';
           const perluEdit = !ditolak && row.errors.length > 0;
-          const status = ditolak
-            ? 'Ditolak'
-            : perluEdit
-              ? 'Perlu edit'
-              : row.decision === 'edited'
-                ? 'Diedit'
-                : diterima
-                  ? 'Diterima'
-                  : 'Menunggu';
+          const siap = diterima && !perluEdit;
+          const status = ditolak ? 'Ditolak' : perluEdit ? 'Perlu edit' : row.decision === 'edited' ? 'Diedit' : siap ? 'Diterima' : 'Belum diperiksa';
           return (
-            <View key={`${kind}-${row.rowIndex}`} style={[styles.baris, diterima && !perluEdit && styles.barisSiap, ditolak && styles.barisTolak]}>
+            <View key={`${kind}-${row.rowIndex}`} style={[styles.baris, siap && styles.barisSiap, perluEdit && styles.barisGalat, ditolak && styles.barisTolak]}>
               <View style={styles.barisKepala}>
-                <View style={{ flex: 1, gap: 1 }}>
-                  <Text style={styles.barisJudul} numberOfLines={1}>
-                    {title}
-                  </Text>
-                  <Text style={styles.barisSub} numberOfLines={2}>
-                    {subtitle}
-                  </Text>
-                </View>
+                <Text style={[styles.barisNama, ditolak && styles.coret]} numberOfLines={1}>
+                  {title}
+                </Text>
                 <Text
                   style={[
                     styles.status,
-                    diterima && !perluEdit && { color: Palette.primary },
+                    siap && { color: Palette.primary },
                     perluEdit && { color: Palette.danger },
                   ]}>
                   {status}
                 </Text>
               </View>
+              <Text style={styles.barisSub} numberOfLines={1}>
+                {subtitle}
+              </Text>
+              <Text style={styles.barisDetail} numberOfLines={1}>
+                {detail}
+              </Text>
               {perluEdit ? <Text style={styles.galat}>{row.errors.join(' · ')}</Text> : null}
               <View style={styles.barisAksi}>
-                <TombolBaris label="Terima" aktif={diterima && !perluEdit} onPress={() => handleAcceptRow(row)} />
+                {ditolak ? null : <TombolBaris label="Tolak" onPress={() => handleRejectRow(row.rowIndex)} />}
                 <TombolBaris label="Edit" onPress={() => openEditModal(row)} />
-                <TombolBaris label="Tolak" aktif={ditolak} onPress={() => handleRejectRow(row.rowIndex)} />
+                {siap ? null : <TombolBaris label={ditolak ? 'Terima lagi' : 'Terima'} hitam onPress={() => handleAcceptRow(row)} />}
               </View>
             </View>
           );
@@ -381,66 +397,133 @@ export function BulkInsertScroll({
   );
 }
 
-function Angka({ nilai, label, magenta = false, garis = false }: { nilai: number; label: string; magenta?: boolean; garis?: boolean }) {
-  return (
-    <View style={[styles.angka, garis && styles.angkaGaris]}>
-      <Text style={[styles.angkaNilai, magenta && { color: Palette.primary }]}>{nilai}</Text>
-      <Text style={styles.angkaLabel}>{label}</Text>
-    </View>
-  );
+type StatusBaris = 'siap' | 'perlu' | 'belum' | 'tolak';
+
+function statusBaris(r: BulkDraftRow): StatusBaris {
+  if (r.decision === 'rejected') return 'tolak';
+  if (r.errors.length > 0) return 'perlu';
+  if (r.decision === 'accepted' || r.decision === 'edited') return 'siap';
+  return 'belum';
 }
 
-function TombolBaris({ label, onPress, aktif = false }: { label: string; onPress: () => void; aktif?: boolean }) {
+const KOTAK_FILTER: { nilai: StatusBaris; label: string; warna: string }[] = [
+  { nilai: 'siap', label: 'Siap', warna: Palette.primary },
+  { nilai: 'perlu', label: 'Perlu edit', warna: Palette.danger },
+  { nilai: 'belum', label: 'Belum', warna: Palette.text },
+  { nilai: 'tolak', label: 'Ditolak', warna: Palette.textMuted },
+];
+
+/** Kotak angka yang juga filter, sama dengan SummaryBox di Rekap. */
+function KotakFilter({
+  label,
+  nilai,
+  warna,
+  terpilih,
+  onPress,
+}: {
+  label: string;
+  nilai: number;
+  warna: string;
+  terpilih: boolean;
+  onPress: () => void;
+}) {
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityState={{ selected: aktif }}
-      style={({ pressed }) => [styles.tombolBaris, aktif && styles.tombolBarisAktif, pressed && { transform: [{ scale: 0.96 }] }]}>
-      <Text style={[styles.tombolBarisTeks, aktif && { color: '#FFFFFF' }]}>{label}</Text>
+      accessibilityState={{ selected: terpilih }}
+      accessibilityLabel={`${label} ${nilai} baris, ketuk untuk menyaring daftar`}
+      style={({ pressed }) => [styles.kotak, terpilih && styles.kotakTerpilih, pressed && { opacity: 0.75 }]}>
+      <Text style={[styles.kotakAngka, { color: terpilih ? '#FFFFFF' : warna }]}>{nilai}</Text>
+      <Text style={[styles.kotakLabel, terpilih && { color: '#FFFFFF' }]} numberOfLines={1}>
+        {label}
+      </Text>
     </Pressable>
   );
 }
 
+function TombolBaris({ label, onPress, hitam = false }: { label: string; onPress: () => void; hitam?: boolean }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      style={({ pressed }) => [styles.tombolBaris, { flex: 1 }, hitam && styles.tombolBarisHitam, pressed && styles.tombolDitekan]}>
+      <Text style={[styles.tombolBarisTeks, hitam && { color: '#FFFFFF' }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+const GARIS = '#E2DCEB';
+
 const styles = StyleSheet.create({
   wrapper: { gap: 12 },
-  angkaBaris: { flexDirection: 'row' },
-  angka: { flex: 1, gap: 1 },
-  angkaGaris: { borderLeftColor: Palette.border, borderLeftWidth: 1, paddingLeft: 12 },
-  angkaNilai: { color: Palette.text, fontSize: 24, fontWeight: '800' },
-  angkaLabel: { color: Palette.textSecondary, fontSize: 11.5, fontWeight: '600' },
-  massal: { flexDirection: 'row', gap: 18 },
-  tautan: { color: Palette.primary, fontSize: 12.5, fontWeight: '700' },
-  list: { gap: 10 },
-  baris: {
+  ringkas: { gap: 12 },
+  kotakBaris: { flexDirection: 'row', gap: 8 },
+  kotak: {
+    alignItems: 'center',
     backgroundColor: '#F7F6FB',
     borderColor: Palette.border,
     borderRadius: 18,
     borderWidth: 1,
-    gap: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
+    flex: 1,
+    gap: 2,
+    paddingHorizontal: 4,
+    paddingVertical: 14,
   },
-  barisSiap: { backgroundColor: '#FBEAF8', borderColor: Palette.primary, borderWidth: 1.5 },
-  barisTolak: { backgroundColor: '#F3F1F6', opacity: 0.55 },
-  barisKepala: { alignItems: 'flex-start', flexDirection: 'row', gap: 10 },
-  barisJudul: { color: Palette.text, fontSize: 14, fontWeight: '700' },
-  barisSub: { color: Palette.textSecondary, fontSize: 12 },
-  status: { color: Palette.textSecondary, fontSize: 11.5, fontWeight: '700', paddingTop: 2 },
-  galat: { color: Palette.danger, fontSize: 12, lineHeight: 17 },
-  barisAksi: { flexDirection: 'row', gap: 8 },
+  kotakTerpilih: { backgroundColor: Palette.ink, borderColor: Palette.ink },
+  kotakAngka: { fontSize: 24, fontWeight: '700' },
+  kotakLabel: { color: Palette.textSecondary, fontSize: 11, fontWeight: '600' },
+  kosong: { color: Palette.textMuted, fontSize: 12.5, paddingVertical: 8, textAlign: 'center' },
+  massal: { flexDirection: 'row', gap: 10 },
+  massalTombol: {
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderColor: '#E2DCEB',
+    borderRadius: 999,
+    borderWidth: 2,
+    boxShadow: '0 3px 0 #E2DCEB',
+    flex: 1,
+    justifyContent: 'center',
+    marginBottom: 3,
+    minHeight: 42,
+  },
+  list: { gap: 10 },
+  baris: {
+    backgroundColor: '#FFFFFF',
+    borderColor: Palette.border,
+    borderRadius: 18,
+    borderWidth: 1,
+    gap: 3,
+    paddingBottom: 10,
+    paddingHorizontal: 14,
+    paddingTop: 12,
+  },
+  barisSiap: { borderColor: Palette.primary, borderWidth: 1.5 },
+  barisGalat: { borderColor: 'rgba(225, 29, 72, 0.45)', borderWidth: 1.5 },
+  barisTolak: { backgroundColor: '#F3F1F6', opacity: 0.6 },
+  barisKepala: { alignItems: 'center', flexDirection: 'row', gap: 10 },
+  barisNama: { color: Palette.text, flex: 1, fontSize: 15, fontWeight: '700' },
+  coret: { textDecorationLine: 'line-through' },
+  barisSub: { color: Palette.textSecondary, fontSize: 12.5 },
+  barisDetail: { color: Palette.textMuted, fontSize: 12 },
+  status: { color: Palette.textMuted, fontSize: 11.5, fontWeight: '700' },
+  galat: { color: Palette.danger, fontSize: 12, lineHeight: 17, marginTop: 4 },
+  barisAksi: { flexDirection: 'row', gap: 8, marginTop: 10 },
   tombolBaris: {
     alignItems: 'center',
     backgroundColor: '#FFFFFF',
-    borderColor: Palette.border,
+    borderColor: GARIS,
     borderRadius: 999,
-    borderWidth: 1,
-    flex: 1,
+    borderWidth: 2,
+    boxShadow: `0 3px 0 ${GARIS}`,
     justifyContent: 'center',
-    minHeight: 34,
+    marginBottom: 3,
+    minHeight: 36,
+    paddingHorizontal: 16,
   },
-  tombolBarisAktif: { backgroundColor: Palette.ink, borderColor: Palette.ink },
-  tombolBarisTeks: { color: Palette.text, fontSize: 12.5, fontWeight: '700' },
+  tombolBarisHitam: { backgroundColor: Palette.ink, borderColor: Palette.ink, boxShadow: '0 3px 0 #000000' },
+  tombolDitekan: { boxShadow: '0 0 0 transparent', transform: [{ translateY: 3 }] },
+  tombolBarisTeks: { color: Palette.text, fontSize: 13, fontWeight: '700' },
   form: { gap: 12 },
   duaKolom: { flexDirection: 'row', gap: 10 },
   label: { color: Palette.textSecondary, fontSize: 12.5, fontWeight: '700' },
