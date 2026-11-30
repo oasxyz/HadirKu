@@ -1,7 +1,7 @@
 // Label status (PIC B — Annis, 30 Nov 2026): satu gaya untuk semua status & label kecil di aplikasi —
 // status sesi, status kehadiran, kategori izin, status pengajuan, dan Badge umum.
 // Gaya ubin tebal kecil: latar lembut, teks senada, garis tepi, bibir bawah 2px. Kotak filter angka
-// yang bisa ditekan memakai KOTAK_FILTER_TEBAL di bawah (ubin lebih besar, bibir 4px, turun saat ditekan).
+// yang bisa ditekan memakai KOTAK_FILTER_TEBAL di bawah (kotak lebih besar, bergaris, tanpa bibir).
 // Warna mengikuti palet tim (magenta, lilac, lavender, hitam, abu, putih).
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -69,9 +69,10 @@ const styles = StyleSheet.create({
 });
 
 /**
- * Gaya kotak filter angka (Catatan, Rekap, Tagihan, Bulk Import, Status Denda Peserta): ubin
- * putih tebal berbibir 4px, jadi hitam saat dipilih, turun saat ditekan. Disebar ke StyleSheet
- * tiap layar supaya kelima tempat selalu sama.
+ * Gaya kotak filter angka (Catatan, Rekap, Tagihan, Bulk Import, Status Denda Peserta, Riwayat
+ * Pengajuan, Pemeriksaan Izin, Riwayat Dashboard): kotak putih bergaris 2px TANPA bibir (keputusan
+ * 30 Nov 2026), jadi hitam saat dipilih, sedikit mengecil saat ditekan. Disebar ke StyleSheet tiap
+ * layar supaya semua tempat selalu sama.
  */
 export const KOTAK_FILTER_TEBAL = {
   kotak: {
@@ -80,21 +81,18 @@ export const KOTAK_FILTER_TEBAL = {
     borderColor: '#E6E0EE',
     borderRadius: 16,
     borderWidth: 2,
-    boxShadow: '0 4px 0 #E6E0EE',
     flex: 1,
     gap: 2,
-    marginBottom: 4,
     paddingHorizontal: 4,
     paddingVertical: 12,
   },
   terpilih: {
     backgroundColor: Palette.ink,
     borderColor: Palette.ink,
-    boxShadow: '0 4px 0 #000000',
   },
   ditekan: {
-    boxShadow: 'none',
-    transform: [{ translateY: 4 }],
+    opacity: 0.85,
+    transform: [{ scale: 0.97 }],
   },
   angka: { fontSize: 24, fontWeight: '800' },
   label: { color: Palette.textSecondary, fontSize: 11.5, fontWeight: '700' },
