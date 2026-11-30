@@ -43,8 +43,8 @@ function Lapisan({ lebar, vb, gaya, children }: { lebar: number; vb: [number, nu
 }
 
 const asal = (vb: [number, number], x: number, y: number) => ({
-  // Dibulatkan: pengurai transformOrigin RN gagal membaca desimal panjang.
-  transformOrigin: `${Math.round((x / vb[0]) * 10000) / 100}% ${Math.round((y / vb[1]) * 10000) / 100}%`,
+  // Bilangan bulat: pengurai transformOrigin RN (regex \d+%) tidak menerima desimal.
+  transformOrigin: `${Math.round((x / vb[0]) * 100)}% ${Math.round((y / vb[1]) * 100)}%`,
 });
 
 export function IlustrasiStrukBeres({ lebar = 112 }: { lebar?: number }) {
