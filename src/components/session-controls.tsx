@@ -5,7 +5,7 @@ import { doc, serverTimestamp, writeBatch } from '@react-native-firebase/firesto
 import { router } from 'expo-router';
 import * as Location from 'expo-location';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 
 import { useToast } from '@/components/toast';
@@ -14,6 +14,7 @@ import { DeviceStatusCard, DigitBoxes, formatRupiah, shadow } from '@/components
 import { Palette, Spacing } from '@/constants/theme';
 import { useCurrentUser } from '@/context/auth-context';
 import { LembarBatalDenda } from '@/components/denda/lembar-batal-denda';
+import { PopupKonfirmasi } from '@/components/matkul/popup-konfirmasi';
 import { useFines } from '@/hooks/use-fines';
 import { useLabs } from '@/hooks/use-labs';
 import { useSessionCode } from '@/hooks/use-session-code';
@@ -322,15 +323,19 @@ export default function SessionControls({ sessionId }: { sessionId: string }) {
           </>
         ) : null}
 
-        <ConfirmationModal
-          visible={confirmation === 'close'}
-          title="Tutup sesi praktikum?"
-          message={`Sebanyak ${attendanceCount} praktikan sudah tercatat hadir. Setelah ditutup, sesi tidak dapat dibuka kembali.`}
-          confirmLabel="Tutup Sesi"
-          onCancel={() => setConfirmation(null)}
-          onConfirm={confirmAction}
-          destructive
-          processing={processing}
+        {/* Pop up beranimasi gembok terkunci, sama dengan Tutup kelas di Matkul & Kelas. */}
+        <PopupKonfirmasi
+          terbuka={confirmation === 'close'}
+          jenis="kunci"
+          judul="Tutup sesi praktikum?"
+          pesan={`${attendanceCount} praktikan sudah hadir. Setelah ditutup, sesi tidak bisa dibuka lagi dan yang tidak hadir tanpa izin kena denda alpha.`}
+          labelYa="Tutup sesi"
+          onYa={() => {
+            // Tutup pop up dulu; confirmAction memakai `confirmation` dari render ini.
+            setConfirmation(null);
+            void confirmAction();
+          }}
+          onBatal={() => setConfirmation(null)}
         />
       </View>
     );
@@ -369,14 +374,18 @@ export default function SessionControls({ sessionId }: { sessionId: string }) {
         </Pressable>
       </View>
 
-      <ConfirmationModal
-        visible={confirmation === 'open'}
-        title="Buka sesi praktikum?"
-        message="Kode sesi 6 digit akan dibuat dan praktikan dapat mulai melakukan presensi."
-        confirmLabel="Buka Sesi"
-        onCancel={() => setConfirmation(null)}
-        onConfirm={confirmAction}
-        processing={processing}
+      {/* Pop up beranimasi gembok terbuka. */}
+      <PopupKonfirmasi
+        terbuka={confirmation === 'open'}
+        jenis="buka"
+        judul="Buka sesi praktikum?"
+        pesan="Kode sesi 6 digit dibuat dan praktikan bisa mulai presensi. Peserta diberi tahu lewat notifikasi."
+        labelYa="Buka sesi"
+        onYa={() => {
+          setConfirmation(null);
+          void confirmAction();
+        }}
+        onBatal={() => setConfirmation(null)}
       />
     </>
   );
@@ -533,52 +542,6 @@ const STATUS_DENDA: Record<FineStatus, { label: string; warna: string }> = {
   failed: { label: 'Gagal', warna: Palette.danger },
   expired: { label: 'Kedaluwarsa', warna: Palette.danger },
 };
-
-function ConfirmationModal({
-  visible,
-  title,
-  message,
-  confirmLabel,
-  onCancel,
-  onConfirm,
-  destructive = false,
-  processing = false,
-}: {
-  visible: boolean;
-  title: string;
-  message: string;
-  confirmLabel: string;
-  onCancel: () => void;
-  onConfirm: () => void;
-  destructive?: boolean;
-  processing?: boolean;
-}) {
-  return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
-      <View style={styles.modalOverlay}>
-        <View style={styles.modalCard}>
-          <Text style={styles.modalTitle}>{title}</Text>
-          <Text style={styles.modalMessage}>{message}</Text>
-          <View style={styles.modalActions}>
-            <Pressable onPress={onCancel} disabled={processing} style={styles.cancelButton}>
-              <Text style={styles.cancelText}>Batal</Text>
-            </Pressable>
-            <Pressable
-              onPress={onConfirm}
-              disabled={processing}
-              style={[styles.confirmButton, destructive && styles.confirmDanger]}>
-              {processing ? (
-                <ActivityIndicator size="small" color="#FFFFFF" />
-              ) : (
-                <Text style={styles.buttonText}>{confirmLabel}</Text>
-              )}
-            </Pressable>
-          </View>
-        </View>
-      </View>
-    </Modal>
-  );
-}
 
 const GARIS_TEBAL = '#E2DCEB';
 

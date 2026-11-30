@@ -1,10 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Linking, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AttendanceAction, type AttendanceSubmitResult } from '@/components/attendance-action';
 import { ChipInfo } from '@/components/chip-info';
+import { PopupHadir } from '@/components/presensi/popup-hadir';
 import { ErrorBoundary } from '@/components/error-boundary';
 import {
   IlustrasiDitutup,
@@ -285,71 +286,18 @@ export default function PresensiScreen() {
         )}
       </ErrorBoundary>
 
-      {/* ========== MODAL SUKSES ========== */}
-      <Modal
-        visible={showSuccess}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setShowSuccess(false)}>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <IlustrasiHadir lebar={130} />
-            <Text style={styles.modalTitle}>
-              {lastResult?.terlambat ? 'Presensi Tercatat Terlambat' : 'Presensi Berhasil'}
-            </Text>
-
-            {lastResult?.terlambat ? (
-              <>
-                <Badge
-                  label={`Terlambat ${lastResult.menitTerlambat} menit`}
-                  tone="warning"
-                />
-                <Text style={styles.modalSubtitle}>
-                  Kehadiran Anda tetap tercatat, namun tagihan denda keterlambatan telah dibuat secara otomatis.
-                </Text>
-                {lastResult.nominalDenda !== null ? (
-                  <View style={styles.modalFineSummary}>
-                    <Text style={styles.modalFineLabel}>Nominal Denda</Text>
-                    <MoneyText value={lastResult.nominalDenda} />
-                  </View>
-                ) : null}
-                <View style={styles.modalActionsColumn}>
-                  {lastResult.fineId ? (
-                    <Pressable
-                      style={({ pressed }) => [styles.modalPrimaryButton, pressed && styles.pressed]}
-                      onPress={() => bukaDetailTagihan(lastResult.fineId!)}>
-                      <Text style={styles.modalButtonText}>Lihat Detail Tagihan</Text>
-                      <Ionicons name="arrow-forward" size={16} color="#FFFFFF" />
-                    </Pressable>
-                  ) : null}
-                  <Pressable
-                    style={({ pressed }) => [styles.modalSecondaryButton, pressed && styles.pressed]}
-                    onPress={() => {
-                      setShowSuccess(false);
-                      router.back();
-                    }}>
-                    <Text style={styles.modalSecondaryButtonText}>Tutup</Text>
-                  </Pressable>
-                </View>
-              </>
-            ) : (
-              <>
-                <Text style={styles.modalSubtitle}>
-                  Kehadiran Anda telah tercatat tepat waktu.
-                </Text>
-                <Pressable
-                  style={({ pressed }) => [styles.modalButton, pressed && styles.pressed]}
-                  onPress={() => {
-                    setShowSuccess(false);
-                    router.back();
-                  }}>
-                  <Text style={styles.modalButtonText}>OK</Text>
-                </Pressable>
-              </>
-            )}
-          </View>
-        </View>
-      </Modal>
+      {/* Pop up sukses presensi ala Duolingo: centang meletup, info denda bila telat. */}
+      <PopupHadir
+        terbuka={showSuccess}
+        terlambat={Boolean(lastResult?.terlambat)}
+        menitTerlambat={lastResult?.menitTerlambat ?? 0}
+        nominalDenda={lastResult?.nominalDenda ?? null}
+        onDetailTagihan={lastResult?.fineId ? () => bukaDetailTagihan(lastResult.fineId!) : undefined}
+        onTutup={() => {
+          setShowSuccess(false);
+          router.back();
+        }}
+      />
     </Screen>
   );
 }

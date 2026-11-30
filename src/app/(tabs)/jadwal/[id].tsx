@@ -1,11 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { useState } from 'react';
-import { Linking, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AttendanceAction } from '@/components/attendance-action';
 import { ChipInfo } from '@/components/chip-info';
 import { LocationCheckCard } from '@/components/location-check-card';
+import { PopupKonfirmasi } from '@/components/matkul/popup-konfirmasi';
 import SessionControls from '@/components/session-controls';
 import {
   IlustrasiDitutup,
@@ -59,7 +60,7 @@ export default function SesiDetailScreen() {
   const { leaveRequests } = useLeaveRequests();
 
   const [showDeleteModal, setShowDeleteModal] = useState(false);
-  const [deleting, setDeleting] = useState(false);
+  const [, setDeleting] = useState(false);
   const { tampilkanToast } = useToast();
 
   const session = sessions.find((item) => item.id === id);
@@ -300,37 +301,19 @@ export default function SesiDetailScreen() {
         </Pressable>
       ) : null}
 
-      {/* Dialog Konfirmasi Hapus Sesi */}
-      <Modal
-        visible={showDeleteModal}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setShowDeleteModal(false)}>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>Hapus sesi ini?</Text>
-            <Text style={styles.modalDesc}>
-              Sesi {session.praktikum} akan dihapus secara permanen beserta data kehadiran yang terkait.
-            </Text>
-            <View style={styles.modalActions}>
-              <Pressable
-                onPress={() => setShowDeleteModal(false)}
-                disabled={deleting}
-                style={({ pressed }) => [styles.cancelBtn, pressed && { opacity: 0.7 }]}>
-                <Text style={styles.cancelBtnText}>Batal</Text>
-              </Pressable>
-              <Pressable
-                onPress={handleDelete}
-                disabled={deleting}
-                style={({ pressed }) => [styles.confirmDeleteBtn, pressed && { opacity: 0.7 }]}>
-                <Text style={styles.confirmDeleteBtnText}>
-                  {deleting ? 'Menghapus…' : 'Hapus'}
-                </Text>
-              </Pressable>
-            </View>
-          </View>
-        </View>
-      </Modal>
+      {/* Konfirmasi hapus sesi: pop up beranimasi (papan klip jatuh). */}
+      <PopupKonfirmasi
+        terbuka={showDeleteModal}
+        jenis="hapus"
+        judul="Hapus sesi ini?"
+        pesan={`Sesi ${session.praktikum} dihapus permanen beserta data kehadiran yang terkait.`}
+        labelYa="Hapus sesi"
+        onYa={() => {
+          setShowDeleteModal(false);
+          void handleDelete();
+        }}
+        onBatal={() => setShowDeleteModal(false)}
+      />
     </Screen>
   );
 }

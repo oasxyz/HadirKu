@@ -1,10 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, type Href } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Linking, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { IlustrasiSapaan } from '@/components/ilustrasi';
 import { KartuKelasPraktikan } from '@/components/kartu-kelas-praktikan';
+import { PopupKonfirmasi } from '@/components/matkul/popup-konfirmasi';
 import { BarisNotifikasi } from '@/components/notifikasi/baris-notifikasi';
 import { KartuKondisi } from '@/components/peta/kartu-kondisi';
 import { useToast } from '@/components/toast';
@@ -221,33 +222,16 @@ export default function ProfilScreen() {
         <Text style={styles.logoutText}>Keluar</Text>
       </Pressable>
 
-      {/* Modal Dialog Konfirmasi Logout */}
-      <Modal
-        visible={showLogoutConfirm}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setShowLogoutConfirm(false)}>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>Keluar dari akun?</Text>
-            <Text style={styles.modalDesc}>
-              Anda harus masuk kembali menggunakan email dan kata sandi untuk mengakses jadwal praktikum.
-            </Text>
-            <View style={styles.modalActions}>
-              <Pressable
-                onPress={() => setShowLogoutConfirm(false)}
-                style={({ pressed }) => [styles.cancelBtn, pressed && { opacity: 0.7 }]}>
-                <Text style={styles.cancelBtnText}>Batal</Text>
-              </Pressable>
-              <Pressable
-                onPress={handleLogout}
-                style={({ pressed }) => [styles.confirmBtn, pressed && { opacity: 0.7 }]}>
-                <Text style={styles.confirmBtnText}>Keluar</Text>
-              </Pressable>
-            </View>
-          </View>
-        </View>
-      </Modal>
+      {/* Konfirmasi keluar: pop up beranimasi (melambai lalu keluar pintu). */}
+      <PopupKonfirmasi
+        terbuka={showLogoutConfirm}
+        jenis="keluar"
+        judul="Keluar dari akun?"
+        pesan="Kamu perlu masuk lagi dengan email dan kata sandi untuk melihat jadwal praktikum."
+        labelYa="Keluar"
+        onYa={() => void handleLogout()}
+        onBatal={() => setShowLogoutConfirm(false)}
+      />
     </Screen>
   );
 }

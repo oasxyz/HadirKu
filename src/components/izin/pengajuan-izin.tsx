@@ -4,7 +4,6 @@ import { router, type Href } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -18,6 +17,7 @@ import {
 
 import { ExpandableCalendar, toDateString } from '@/components/expandable-calendar';
 import { IlustrasiKosong, IlustrasiSurat } from '@/components/ilustrasi';
+import { PopupKonfirmasi } from '@/components/matkul/popup-konfirmasi';
 import { PelacakPengajuan } from '@/components/pelacak-pengajuan';
 import { KategoriIzinBadge } from '@/components/status-kehadiran-badge';
 import { useToast } from '@/components/toast';
@@ -51,6 +51,7 @@ export function PengajuanIzin() {
   const { leaveRequests, loading: leaveLoading, error: leaveError } = useLeaveRequests();
 
   const [showForm, setShowForm] = useState(false);
+  const [konfirmIzin, setKonfirmIzin] = useState<{ alasan: string; id: string } | null>(null);
   const [selectedDate, setSelectedDate] = useState<string>(toDateString(new Date()));
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
   const [alasan, setAlasan] = useState('');
@@ -188,17 +189,7 @@ export function PengajuanIzin() {
       return;
     }
 
-    Alert.alert(
-      'Konfirmasi Pengajuan Izin',
-      'Setelah diajukan, izin tidak dapat dibatalkan dan fitur presensi untuk sesi ini akan otomatis dikunci. Apakah Anda yakin ingin melanjutkan?',
-      [
-        { text: 'Batal', style: 'cancel' },
-        {
-          text: 'Ya, Ajukan Izin',
-          onPress: () => doSubmit(trimmed, compositeId),
-        },
-      ],
-    );
+    setKonfirmIzin({ alasan: trimmed, id: compositeId });
   };
 
   const sortedHistory = [...myLeaves].sort((a, b) =>
@@ -346,6 +337,20 @@ export function PengajuanIzin() {
             </ScrollView>
           </View>
         </View>
+        {/* Konfirmasi ajukan izin: pop up beranimasi (sebelumnya Alert bawaan HP). */}
+        <PopupKonfirmasi
+          terbuka={konfirmIzin !== null}
+          jenis="kirim"
+          judul="Ajukan izin?"
+          pesan="Setelah diajukan, izin tidak dapat dibatalkan dan presensi untuk sesi ini otomatis dikunci."
+          labelYa="Ajukan izin"
+          onYa={() => {
+            const data = konfirmIzin;
+            setKonfirmIzin(null);
+            if (data) void doSubmit(data.alasan, data.id);
+          }}
+          onBatal={() => setKonfirmIzin(null)}
+        />
       </Modal>
     </Screen>
     </KeyboardAvoidingView>

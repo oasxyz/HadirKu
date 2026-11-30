@@ -13,6 +13,6 @@ appId: com.oasxyz.HadirKu
 - scrollUntilVisible:
     element: "Kontrol ke dokter gigi.*"
 - tapOn: "Terima"
-- assertVisible: 'Terima Izin\?'
+- assertVisible: 'Terima izin\?'
 - tapOn: "Batal"
-- assertNotVisible: 'Terima Izin\?'
+- assertNotVisible: 'Terima izin\?'
