@@ -6,6 +6,7 @@ import { StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { IlustrasiPapanKlip } from '@/components/ilustrasi';
 import { GridKelas, TombolHitam } from '@/components/matkul/lembar-matkul';
+import { PopupKonfirmasi } from '@/components/matkul/popup-konfirmasi';
 import { useToast } from '@/components/toast';
 import { EmptyNote, GlassCard, Screen, shadow, TopBar } from '@/components/ui';
 import { Palette } from '@/constants/theme';
@@ -24,6 +25,7 @@ export default function TambahMatkulScreen() {
   const [nama, setNama] = useState('');
   const [pilihan, setPilihan] = useState<string[]>([]);
   const [sibuk, setSibuk] = useState(false);
+  const [konfirm, setKonfirm] = useState(false);
 
   const bersih = nama.trim();
   const duplikat = kelas.some((k) => k.praktikum.toLowerCase() === bersih.toLowerCase());
@@ -84,7 +86,24 @@ export default function TambahMatkulScreen() {
         <Text style={styles.catatan}>Lab dan asprak tiap kelas diatur setelah mata praktikum dibuat.</Text>
       </GlassCard>
 
-      <TombolHitam label="Tambah matkul" onPress={simpan} disabled={!bersih || pilihan.length === 0 || duplikat} sibuk={sibuk} />
+      <TombolHitam
+        label="Tambah matkul"
+        onPress={() => setKonfirm(true)}
+        disabled={!bersih || pilihan.length === 0 || duplikat}
+        sibuk={sibuk}
+      />
+      <PopupKonfirmasi
+        terbuka={konfirm}
+        jenis="ubah"
+        judul={`Tambah ${bersih}?`}
+        pesan={`${pilihan.length} kelas dibuka: ${[...pilihan].sort(urutKelas).join(', ')}. Lab bawaan dan asprak tiap kelas diatur setelahnya.`}
+        labelYa="Tambah matkul"
+        onYa={() => {
+          setKonfirm(false);
+          void simpan();
+        }}
+        onBatal={() => setKonfirm(false)}
+      />
     </Screen>
   );
 }

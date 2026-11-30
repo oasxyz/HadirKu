@@ -137,9 +137,19 @@ function IsiLembarKelas({
   );
   const [asprakIds, setAsprakIds] = useState<string[]>(kelas.asprakIds);
   const [konfirm, setKonfirm] = useState(false);
+  const [konfirmSimpan, setKonfirmSimpan] = useState(false);
   const [sibuk, setSibuk] = useState(false);
 
   const nama = (id: string) => asprakList.find((a) => a.id === id)?.nama.split(' ')[0] ?? 'Asprak';
+  // Ringkasan perubahan untuk pop up konfirmasi Simpan kelas.
+  const namaLab = (id: string | null | undefined) => (id ? namaLabSingkat(labs.find((l) => l.id === id)?.namaLab ?? id) : 'tanpa lab');
+  const ditambah = asprakIds.filter((id) => !kelas.asprakIds.includes(id));
+  const dilepas = kelas.asprakIds.filter((id) => !asprakIds.includes(id));
+  const perubahan = [
+    (kelas.labId ?? null) !== labId ? `Lab bawaan: ${namaLab(kelas.labId)} → ${namaLab(labId)}` : null,
+    ditambah.length ? `Asprak ditambah: ${ditambah.map(nama).join(', ')}` : null,
+    dilepas.length ? `Asprak dilepas: ${dilepas.map(nama).join(', ')}` : null,
+  ].filter((x): x is string => x !== null);
   const catatan =
     asprakIds.length === 0
       ? 'Belum ada asprak: sesi kelas ini belum bisa dibuat.'
@@ -214,10 +224,26 @@ function IsiLembarKelas({
       <Text style={styles.catatan}>{catatan}</Text>
 
       <View style={styles.aksi}>
-        <TombolTebal label="Simpan kelas" onPress={simpan} sibuk={sibuk} />
+        <TombolTebal
+          label="Simpan kelas"
+          onPress={() => (perubahan.length > 0 ? setKonfirmSimpan(true) : onTutup())}
+          sibuk={sibuk}
+        />
         <TombolTebal label="Tutup kelas ini" varian="teks" onPress={() => setKonfirm(true)} />
       </View>
 
+      <PopupKonfirmasi
+        terbuka={konfirmSimpan}
+        jenis="ubah"
+        judul={`Simpan kelas ${kelas.kelasLab}?`}
+        pesan={`${perubahan.join('. ')}. Berlaku untuk semua sesi kelas ini.`}
+        labelYa="Simpan"
+        onYa={() => {
+          setKonfirmSimpan(false);
+          void simpan();
+        }}
+        onBatal={() => setKonfirmSimpan(false)}
+      />
       <PopupKonfirmasi
         terbuka={konfirm}
         jenis="kunci"
@@ -254,6 +280,7 @@ export function LembarUbahMatkul({
 }) {
   const [nama, setNama] = useState(namaAwal);
   const [konfirm, setKonfirm] = useState(false);
+  const [konfirmNama, setKonfirmNama] = useState(false);
   const [sibuk, setSibuk] = useState(false);
   const bersih = nama.trim();
   const duplikat = bersih !== namaAwal && namaLain.some((n) => n.toLowerCase() === bersih.toLowerCase());
@@ -267,7 +294,17 @@ export function LembarUbahMatkul({
         label="Simpan nama"
         disabled={!bersih || bersih === namaAwal || duplikat}
         sibuk={sibuk}
-        onPress={async () => {
+        onPress={() => setKonfirmNama(true)}
+      />
+      <TombolTebal label="Hapus mata praktikum" varian="teks" onPress={() => setKonfirm(true)} />
+      <PopupKonfirmasi
+        terbuka={konfirmNama}
+        jenis="ubah"
+        judul="Ganti nama mata praktikum?"
+        pesan={`${namaAwal} → ${bersih}. ${jumlahKelas} kelasnya ikut memakai nama baru.`}
+        labelYa="Ganti nama"
+        onYa={async () => {
+          setKonfirmNama(false);
           setSibuk(true);
           try {
             await onSimpanNama(bersih);
@@ -275,8 +312,8 @@ export function LembarUbahMatkul({
             setSibuk(false);
           }
         }}
+        onBatal={() => setKonfirmNama(false)}
       />
-      <TombolTebal label="Hapus mata praktikum" varian="teks" onPress={() => setKonfirm(true)} />
       <PopupKonfirmasi
         terbuka={konfirm}
         jenis="hapus"
@@ -308,6 +345,17 @@ export function LembarKelasBaru({
 }) {
   const [pilih, setPilih] = useState<string | null>(null);
   const [sibuk, setSibuk] = useState(false);
+  const [konfirm, setKonfirm] = useState(false);
+  async function buka() {
+    if (!pilih) return;
+    setSibuk(true);
+    try {
+      await onBuka(pilih);
+      setPilih(null);
+    } finally {
+      setSibuk(false);
+    }
+  }
   return (
     <LembarBawah terbuka={terbuka} onTutup={onTutup} judul="Buka kelas baru" sub={praktikum}>
       <Text style={styles.blok}>Pilih kelas</Text>
@@ -317,16 +365,19 @@ export function LembarKelasBaru({
         label={pilih ? `Buka kelas ${pilih}` : 'Pilih kelas dulu'}
         disabled={!pilih}
         sibuk={sibuk}
-        onPress={async () => {
-          if (!pilih) return;
-          setSibuk(true);
-          try {
-            await onBuka(pilih);
-            setPilih(null);
-          } finally {
-            setSibuk(false);
-          }
+        onPress={() => setKonfirm(true)}
+      />
+      <PopupKonfirmasi
+        terbuka={konfirm}
+        jenis="buka"
+        judul={`Buka kelas ${pilih ?? ''}?`}
+        pesan={`${praktikum} ${pilih ?? ''} dibuka. Lab bawaan dan asprak pengampunya diatur setelah ini.`}
+        labelYa="Buka kelas"
+        onYa={() => {
+          setKonfirm(false);
+          void buka();
         }}
+        onBatal={() => setKonfirm(false)}
       />
     </LembarBawah>
   );
