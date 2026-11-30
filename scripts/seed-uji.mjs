@@ -273,7 +273,7 @@ async function isiData(emailAsisten, emailPraktikan) {
       createdAt: waktuIso(-7, 7, 30), readBy: [] },
     // Sprint 4 (SRS4-04 & SRS4-06..08)
     { id: 'uji-notif-4', type: 'tagihan_baru', sessionId: 'uji-kemarin-telat',
-      title: 'Tagihan denda baru', body: `Terlambat 25 menit di Jaringan Komputer. Denda ${formatRp(25 * DENDA_DEFAULT / 10)}.`,
+      title: 'Tagihan denda baru', body: `Terlambat 25 menit di Jaringan Komputer. Denda ${formatRp(DENDA_DEFAULT)}.`,
       createdAt: waktuIso(-1, 10, 0), readBy: [],
       fineId: `uji-kemarin-telat_${praktikan.uid}` },
   ].map((n) => ({ ...n, targetUserIds: [praktikan.uid] }));

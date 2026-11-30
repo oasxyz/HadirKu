@@ -18,7 +18,8 @@ import {
 
 import { ErrorBoundary } from '@/components/error-boundary';
 import { useToast } from '@/components/toast';
-import { DigitBoxes, formatRupiah, Illustration } from '@/components/ui';
+import { IlustrasiDitutup } from '@/components/ilustrasi';
+import { DeviceStatusCard, DigitBoxes, formatRupiah, Illustration } from '@/components/ui';
 import { Palette, Spacing } from '@/constants/theme';
 import { useCurrentUser } from '@/context/auth-context';
 import { COLLECTIONS, fineDocId, getCompositeId } from '@/services/firebase';
@@ -429,13 +430,13 @@ export function AttendanceAction({
   }, []);
 
   if (locked) {
+    // Gaya sama dengan kartu "Sesi Belum Dibuka" di Detail Sesi: ilustrasi dan teks di tengah.
     return (
-      <View style={[styles.banner, styles.lockedBorder]}>
-        <Ionicons name="lock-closed" size={24} color={Palette.textSecondary} />
-        <Text style={[styles.bannerText, { color: Palette.textSecondary }]}>
-          Presensi terkunci sampai syarat lokasi terpenuhi
-        </Text>
-      </View>
+      <DeviceStatusCard
+        title="Presensi Terkunci"
+        message="Masuk ke radius lab dulu. Presensi terbuka sendiri begitu lokasimu memenuhi syarat."
+        ilustrasi={<IlustrasiDitutup lebar={120} />}
+      />
     );
   }
 
