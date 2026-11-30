@@ -5,7 +5,9 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -203,7 +205,9 @@ export function PengajuanIzin() {
     String(b.createdAt || '').localeCompare(String(a.createdAt || '')),
   );
 
+  // SRS Sprint 4 Bab 2 poin 7 / QA no. 9: kolom alasan tidak boleh tertutup keyboard (Android juga).
   return (
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
     <Screen>
       <TopBar title="Pengajuan Izin" />
 
@@ -344,6 +348,7 @@ export function PengajuanIzin() {
         </View>
       </Modal>
     </Screen>
+    </KeyboardAvoidingView>
   );
 }
 
