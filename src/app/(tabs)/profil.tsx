@@ -10,7 +10,7 @@ import { BarisNotifikasi } from '@/components/notifikasi/baris-notifikasi';
 import { KartuKondisi } from '@/components/peta/kartu-kondisi';
 import { useToast } from '@/components/toast';
 import { useTur } from '@/components/tur/tur-context';
-import { Avatar, Badge, formatRupiah, GlassCard, Screen, SectionTitle, TopBar } from '@/components/ui';
+import { Avatar, formatRupiah, GlassCard, Screen, SectionTitle, TopBar } from '@/components/ui';
 import { Palette } from '@/constants/theme';
 import { useAuth } from '@/context/auth-context';
 import {
@@ -103,10 +103,8 @@ export default function ProfilScreen() {
           <Avatar nama={displayName} size={96} />
         </View>
         <Text style={styles.name}>{displayName}</Text>
-        <Badge
-          label={roleLabel}
-          tone="outline"
-        />
+        {/* Peran sebagai teks biasa di bawah nama (bukan kotak), rata tengah. */}
+        <Text style={styles.peran}>{roleLabel}</Text>
       </View>
 
       {/* Data akun dalam satu kartu solid, dipisah garis tipis. */}
@@ -301,6 +299,13 @@ const styles = StyleSheet.create({
     color: Palette.text,
     fontSize: 24,
     fontWeight: '600',
+    textAlign: 'center',
+  },
+  peran: {
+    color: Palette.textSecondary,
+    fontSize: 14,
+    fontWeight: '600',
+    marginTop: -4,
     textAlign: 'center',
   },
   // Kartu solid, latar sama dengan kartu Timeline/Rekap.
