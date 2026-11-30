@@ -49,6 +49,16 @@ const kalender: LangkahTur = {
   efek: 'kilau',
 };
 
+// Timeline untuk asprak & aslab: penanda status sesi ikut dijelaskan.
+const timelineStaf: LangkahTur = {
+  id: 'timeline',
+  target: 'timeline',
+  judul: 'Timeline hari itu',
+  isi: 'Semua sesi di tanggal yang kamu pilih, urut dari pagi. Tanda Dibuka berarti sesi sedang berjalan, Selesai berarti sudah lewat.',
+  ekspresi: 'mikir',
+  efek: 'tanya',
+};
+
 const PRAKTIKAN: LangkahTur[] = [
   sambutan('delapan'),
   {
@@ -117,7 +127,7 @@ const PRAKTIKAN: LangkahTur[] = [
 ];
 
 const ASPRAK: LangkahTur[] = [
-  sambutan('tujuh'),
+  sambutan('delapan'),
   {
     id: 'tambah',
     target: 'tambah',
@@ -136,14 +146,15 @@ const ASPRAK: LangkahTur[] = [
     efek: 'seru',
   },
   kalender,
+  timelineStaf,
   {
     id: 'peta',
     target: 'tab-peta',
     bulat: true,
     judul: 'Peta lab',
     isi: 'Semua lab beserta radius presensi dan sesi yang sedang berjalan di tiap lab.',
-    ekspresi: 'mikir',
-    efek: 'tanya',
+    ekspresi: 'normal',
+    efek: 'kilau',
   },
   {
     id: 'rekap',
@@ -176,7 +187,7 @@ const ASPRAK: LangkahTur[] = [
 ];
 
 const ASLAB: LangkahTur[] = [
-  sambutan('enam'),
+  sambutan('tujuh'),
   {
     id: 'segmen',
     target: 'segmen',
@@ -203,6 +214,7 @@ const ASLAB: LangkahTur[] = [
     efek: 'seru',
   },
   kalender,
+  timelineStaf,
   {
     id: 'dashboard',
     target: 'tab-dashboard',
