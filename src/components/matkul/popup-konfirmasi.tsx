@@ -213,7 +213,9 @@ function Lapisan({ gaya, children }: { gaya?: object; children: ReactNode }) {
   );
 }
 
-const asal = (x: number, y: number) => ({ transformOrigin: `${(x / VB[0]) * 100}% ${(y / VB[1]) * 100}%` });
+// Persen dibulatkan: pengurai transformOrigin RN gagal membaca desimal panjang (mis. 45.416666666666664%).
+const persen = (n: number) => Math.round(n * 100) / 100;
+const asal = (x: number, y: number) => ({ transformOrigin: `${persen((x / VB[0]) * 100)}% ${persen((y / VB[1]) * 100)}%` });
 
 type PropsIlustrasi = { jalan: SharedValue<number>; geleng: SharedValue<number> };
 
