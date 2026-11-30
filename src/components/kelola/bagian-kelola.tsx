@@ -149,14 +149,14 @@ export const GARIS_TEBAL = '#E2DCEB';
 const BIBIR_LAVENDER = '#CDBFE4';
 
 /**
- * Isian tebal ala Duolingo: garis 2px dan bibir bawah. Saat diketik garis dan labelnya jadi
- * magenta; `galat` membuat garisnya merah (hanya untuk kesalahan).
+ * Isian tebal ala Duolingo: garis 2px dan bibir bawah. Saat diketik garisnya sedikit lebih gelap;
+ * `galat` membuat garisnya merah (hanya untuk kesalahan).
  */
 export function Isian({ label, galat = false, ...props }: TextInputProps & { label: string; galat?: boolean }) {
   const [fokus, setFokus] = useState(false);
   return (
     <View style={styles.isianKolom}>
-      <Text style={[styles.isianLabel, fokus && { color: Palette.primary }, galat && { color: Palette.danger }]}>{label}</Text>
+      <Text style={[styles.isianLabel, galat && { color: Palette.danger }]}>{label}</Text>
       <TextInput
         placeholderTextColor={Palette.textMuted}
         {...props}
@@ -456,10 +456,11 @@ const styles = StyleSheet.create({
     color: Palette.text,
     fontSize: 15,
     marginBottom: 3,
-    paddingHorizontal: 16,
+    paddingHorizontal: 20,
     paddingVertical: 11,
   },
-  isianFokus: { borderColor: Palette.primary, boxShadow: `0 3px 0 ${Palette.lilac}` },
+  // Saat diketik garisnya sedikit lebih gelap (tanpa magenta).
+  isianFokus: { borderColor: '#BDB3CD', boxShadow: '0 3px 0 #BDB3CD' },
   isianGalat: { borderColor: Palette.danger, boxShadow: '0 3px 0 rgba(225, 29, 72, 0.25)' },
   tebalDitekan: { boxShadow: '0 0 0 transparent', transform: [{ translateY: 3 }] },
   kecil: {

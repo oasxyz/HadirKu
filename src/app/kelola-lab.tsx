@@ -72,6 +72,7 @@ export default function KelolaLabScreen() {
   const [saving, setSaving] = useState<boolean>(false);
   const [deleting, setDeleting] = useState<boolean>(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState<boolean>(false);
+  const [konfirmSimpan, setKonfirmSimpan] = useState<boolean>(false);
 
   // State modal + Tambah Lab
   const [showCreateModal, setShowCreateModal] = useState<boolean>(false);
@@ -229,7 +230,9 @@ export default function KelolaLabScreen() {
     setNewSubKelas([]);
   }
 
-  async function handleSave() {
+  // `sudahDikonfirmasi`: tombol Simpan memvalidasi dulu, lalu membuka pop up konfirmasi berisi
+  // daftar perubahan; penyimpanan baru jalan setelah aslab menekan "Simpan perubahan".
+  async function handleSave(sudahDikonfirmasi = false) {
     if (isSubmittingRef.current || saving) return;
 
     const lat = parseFloat(latInput);
@@ -272,6 +275,14 @@ export default function KelolaLabScreen() {
     }
     if (!activeLabId) {
       setFeedback({ type: 'error', message: 'Silakan pilih laboratorium terlebih dahulu.' });
+      return;
+    }
+    if (!sudahDikonfirmasi) {
+      if (daftarPerubahan.length === 0) {
+        setFeedback({ type: 'success', title: 'Belum ada perubahan', message: 'Pengaturan lab masih sama seperti tersimpan.' });
+        return;
+      }
+      setKonfirmSimpan(true);
       return;
     }
 
@@ -405,6 +416,25 @@ export default function KelolaLabScreen() {
   // Sub-kelas = kelas yang boleh memakai lab ini. Di Matkul & Kelas, pilihan lab sebuah kelas
   // dibatasi ke lab yang memuat kelas itu. Kosong berarti lab menerima semua kelas.
   const keteranganSubKelas = 'Kelas yang boleh memakai lab ini. Kosongkan bila lab menerima semua kelas.';
+
+  // Ringkasan perubahan untuk pop up konfirmasi simpan, mis. "Radius 60 → 75 m".
+  const daftarPerubahan: string[] = [];
+  if (selectedLab) {
+    const graceLama = selectedLab.gracePeriodMenit ?? DEFAULT_GRACE_PERIOD_MENIT;
+    const dendaLama = selectedLab.dendaPerKelambatan ?? DEFAULT_DENDA_NOMINAL;
+    const dendaBaru = parseInt(dendaInput.replace(/\D/g, ''), 10) || 0;
+    const subLama = [...(selectedLab.subKelas ?? [])].sort().join(', ');
+    const subBaru = [...subKelasInput].sort().join(', ');
+    if (namaInput.trim() !== selectedLab.namaLab) daftarPerubahan.push(`Nama: ${selectedLab.namaLab} → ${namaInput.trim()}`);
+    if (deskripsiInput.trim() !== (selectedLab.deskripsi ?? '')) daftarPerubahan.push('Deskripsi gedung diubah');
+    if (parseFloat(latInput) !== selectedLab.latitude || parseFloat(lngInput) !== selectedLab.longitude) {
+      daftarPerubahan.push('Titik lokasi dipindah');
+    }
+    if (parseInt(radiusInput, 10) !== selectedLab.radiusMeter) daftarPerubahan.push(`Radius: ${selectedLab.radiusMeter} → ${radiusInput} m`);
+    if (parseInt(graceInput, 10) !== graceLama) daftarPerubahan.push(`Toleransi telat: ${graceLama} → ${graceInput} menit`);
+    if (dendaBaru !== dendaLama) daftarPerubahan.push(`Denda: ${formatRupiah(dendaLama)} → ${formatRupiah(dendaBaru)}`);
+    if (subBaru !== subLama) daftarPerubahan.push(`Sub-kelas: ${subLama || 'semua'} → ${subBaru || 'semua'}`);
+  }
 
   const previewSlug = slugLabId(newNama);
   // Bilah kemajuan lembar Tambah Lab: nama (≥3 huruf), latitude, longitude.
@@ -582,7 +612,7 @@ export default function KelolaLabScreen() {
               </KartuKaca>
 
               <View style={styles.aksiBawah}>
-                <TombolTebal label={saving ? 'Menyimpan Pengaturan…' : 'Simpan Pengaturan Lab'} onPress={handleSave} sibuk={saving} />
+                <TombolTebal label={saving ? 'Menyimpan Pengaturan…' : 'Simpan Pengaturan Lab'} onPress={() => void handleSave()} sibuk={saving} />
                 <TombolTebal
                   label="Hapus Laboratorium Ini"
                   varian="teks"
@@ -667,6 +697,20 @@ export default function KelolaLabScreen() {
           </View>
         </View>
       </LembarBawah>
+
+      {/* Pop up konfirmasi simpan: daftar perubahan supaya salah pencet tidak langsung tersimpan */}
+      <PopupKonfirmasi
+        terbuka={konfirmSimpan}
+        jenis="ubah"
+        judul={`Simpan perubahan ${selectedLab?.namaLab ?? 'lab'}?`}
+        pesan={daftarPerubahan.join('\n')}
+        labelYa="Simpan perubahan"
+        onYa={() => {
+          setKonfirmSimpan(false);
+          void handleSave(true);
+        }}
+        onBatal={() => setKonfirmSimpan(false)}
+      />
 
       {/* Pop up hapus lab: sama dengan pop up Hapus matkul di Matkul & Kelas */}
       <PopupKonfirmasi
