@@ -103,11 +103,12 @@ export default function LeafletMap({
       attributionControl: true,
     });
 
-    // Tile gratis CartoDB Voyager (berbasis data OpenStreetMap, tanpa API key)
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-      subdomains: 'abcd',
-      maxZoom: 20,
-      attribution: '&copy; OpenStreetMap &copy; CARTO',
+    // Tile Esri World Street Map (tanpa kunci). CARTO Voyager kini wajib API key ("API KEY
+    // REQUIRED") dan OpenStreetMap menolak aplikasi, jadi keduanya tidak dipakai (30 Nov 2026).
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+      maxZoom: 19,
+      maxNativeZoom: 17,
+      attribution: 'Tiles &copy; Esri',
     }).addTo(map);
 
     layerGroupRef.current = L.layerGroup().addTo(map);

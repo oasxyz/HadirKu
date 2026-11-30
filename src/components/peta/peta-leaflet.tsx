@@ -1,7 +1,7 @@
 'use dom';
 
 // SRS3-03 (PIC B — Annis): kanvas peta tab Peta, digambar Leaflet di dalam DOM component
-// (tanpa kunci Google). Tile CARTO Voyager warna asli; pin tetes
+// (tanpa kunci Google). Tile Esri warna asli; pin tetes
 // magenta bila ada praktikum berlangsung (hitam bila tidak), lingkaran radius, dan titik
 // pengguna ungu. Komponen ini hanya menggambar; data dan logika ada di src/app/(tabs)/peta.tsx.
 // Komponen Leaflet milik PM (src/components/leaflet-map.tsx) tetap dipakai untuk Kelola Lab.
@@ -48,10 +48,11 @@ const INK = '#17151C';
 const UNGU = '#6B4FA0';
 const PUSAT_AWAL: [number, number] = [-7.0486, 110.4411];
 
-// Tile CARTO Voyager: gaya peta Leaflet standar (jalan putih/kuning, taman hijau, air biru, nama
-// tempat jelas), sama dengan peta Kelola Lab di src/components/leaflet-map.tsx. Tile standar
-// OpenStreetMap tidak dipakai karena server OSM memblokir permintaan tanpa Referer dari aplikasi.
-const TILE_URL = 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
+// Tile Esri World Street Map, warna asli (tanpa filter). Dicek 30 Nov 2026: CARTO Voyager kini
+// menampilkan "API KEY REQUIRED" dan tile standar OpenStreetMap menolak aplikasi ("Access blocked",
+// 403), jadi Esri satu-satunya tile peta jalan yang bisa dipakai tanpa kunci.
+const TILE_URL =
+  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
 const GAYA = `
   html, body { margin: 0; padding: 0; background: #F2F2F0; }
   .leaflet-container { background: #F2F2F0; font-family: system-ui, sans-serif; }
@@ -135,10 +136,12 @@ export default function PetaLeaflet({
       zoomControl: false,
       attributionControl: true,
     });
+    // Esri belum punya tile detail di atas zoom 17 untuk area kampus, jadi zoom lebih dekat
+    // memakai tile zoom 17 yang diperbesar.
     const tile = L.tileLayer(TILE_URL, {
       maxZoom: 19,
-      subdomains: 'abcd',
-      attribution: '&copy; OpenStreetMap &copy; CARTO',
+      maxNativeZoom: 17,
+      attribution: 'Tiles &copy; Esri',
     }).addTo(peta);
     lapisanRef.current = L.layerGroup().addTo(peta);
     petaRef.current = peta;
