@@ -31,7 +31,7 @@ import { isAslabLike } from '@/types';
 import { useLabs } from '@/hooks/use-labs';
 import { useKelasPraktikum } from '@/hooks/use-kelas';
 import { useSessions } from '@/hooks/use-sessions';
-import { usePraktikanList } from '@/hooks/use-users';
+import { useAsprakList, usePraktikanList } from '@/hooks/use-users';
 import { kirimNotifikasi, pesanJadwalBerubah } from '@/services/notifications';
 import type { Session } from '@/types';
 import { getAuthErrorMessage } from '@/utils/auth-error';
@@ -170,6 +170,25 @@ function JadwalFormContent({
   // React Compiler sudah memoisasi nilai turunan ini, jadi tanpa useMemo manual.
   const opsiKelas = opsiFormSesi(daftarKelas, currentUser?.id ?? '', isAslabLike(currentUser?.role));
   const kelasTerpilih = opsiKelas.kelasDari(praktikum, kelasLab);
+
+  // Aslab membuatkan sesi untuk asprak pengampu kelas (atau dirinya sendiri).
+  const sayaAslab = isAslabLike(currentUser?.role);
+  const { asprakList } = useAsprakList();
+  const opsiPengajar = [
+    ...(kelasTerpilih?.asprakIds ?? [])
+      .map((id) => asprakList.find((a) => a.id === id))
+      .filter((a): a is NonNullable<typeof a> => Boolean(a))
+      .map((a) => ({ label: a.nama, value: a.id })),
+    ...(currentUser ? [{ label: `${currentUser.nama} (saya)`, value: currentUser.id }] : []),
+  ];
+  const [pengajarDipilih, setPengajarDipilih] = useState<string | null>(null);
+  // Bawaan: asprak pengampu pertama; pilihan lama tidak berlaku bila kelas berganti.
+  const pengajarId =
+    pengajarDipilih && opsiPengajar.some((o) => o.value === pengajarDipilih)
+      ? pengajarDipilih
+      : (opsiPengajar[0]?.value ?? currentUser?.id ?? '');
+  const pengajarNama =
+    pengajarId === currentUser?.id ? (currentUser?.nama ?? '') : (asprakList.find((a) => a.id === pengajarId)?.nama ?? '');
   const tanpaKelasDiampu = kelasSiap && opsiKelas.praktikum !== null && opsiKelas.praktikum.length === 0;
 
   // Opsi dropdown praktikum; nama lama di luar daftar tetap muncul saat sesi diubah.
@@ -289,10 +308,12 @@ function JadwalFormContent({
         jamSelesai: timeToHm(jamSelesaiDate),
       };
       // Asisten hanya bisa mengajar satu sesi pada satu waktu, di lab mana pun.
-      const bentrokSendiri = currentUser
-        ? cariBentrokAsisten(semuaSesi, currentUser.id, rencana, sessionId)
-        : null;
+      const idPengajar = sayaAslab && !isEdit ? pengajarId : currentUser?.id;
+      const bentrokSendiri = idPengajar ? cariBentrokAsisten(semuaSesi, idPengajar, rencana, sessionId) : null;
       if (bentrokSendiri) {
+        if (idPengajar !== currentUser?.id) {
+          return `${pengajarNama || 'Asprak ini'} sudah mengajar ${bentrokSendiri.praktikum} ${bentrokSendiri.kelasLab} pukul ${bentrokSendiri.jamMulai}–${bentrokSendiri.jamSelesai} di hari yang sama. Pilih jam lain.`;
+        }
         return `Kamu sudah mengajar ${bentrokSendiri.praktikum} ${bentrokSendiri.kelasLab} pukul ${bentrokSendiri.jamMulai}–${bentrokSendiri.jamSelesai} di hari yang sama. Pilih jam lain.`;
       }
       // Satu kelas hanya satu sesi di jam yang sama, termasuk sesi buatan rekan pengampu.
@@ -397,7 +418,7 @@ function JadwalFormContent({
           'Perubahan disimpan'
         );
       } else {
-        await createSession(payload);
+        await createSession(payload, sayaAslab ? { id: pengajarId, nama: pengajarNama } : undefined);
         tampilkanToast('Sesi siap dibuka sesuai jadwal.', 'sukses', 'Sesi praktikum dibuat');
       }
 
@@ -474,6 +495,26 @@ function JadwalFormContent({
                 </Text>
               ) : null}
             </View>
+
+            {/* Aslab: pilih asprak yang mengajar sesi ini (bawaan: pengampu pertama kelas). */}
+            {sayaAslab && !isEdit && kelasLab ? (
+              <View>
+                <SelectField
+                  label="Asprak Pengajar"
+                  value={pengajarId}
+                  options={opsiPengajar}
+                  onSelect={(id) => {
+                    setPengajarDipilih(id);
+                    if (error) setError(null);
+                  }}
+                />
+                <Text style={styles.kelasInfo}>
+                  {kelasTerpilih && kelasTerpilih.asprakIds.length > 0
+                    ? 'Sesi tampil di Beranda asprak ini dan semua pengampu kelasnya.'
+                    : 'Kelas ini belum punya asprak; atur di Matkul & Kelas atau ajar sendiri.'}
+                </Text>
+              </View>
+            ) : null}
           </GlassCard>
           ) : null}
 

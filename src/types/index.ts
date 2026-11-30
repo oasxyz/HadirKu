@@ -225,6 +225,8 @@ export interface Fine {
   praktikum: string;
   kelasLab: string;
   jumlahMenitTerlambat: number;
+  /** 'alpha' = tidak hadir tanpa izin sampai sesi ditutup (keputusan PM 30 Nov 2026). Kosong = telat. */
+  jenis?: 'telat' | 'alpha';
   nominal: number; // rupiah
   status: FineStatus;
   createdAt: string;

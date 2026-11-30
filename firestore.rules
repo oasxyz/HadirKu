@@ -60,9 +60,10 @@ service cloud.firestore {
         && request.auth.uid in get(/databases/$(database)/documents/classes/$(kelasId)).data.asprakIds;
     }
 
-    // Boleh mengelola sesi: pembuatnya, atau asprak pengampu kelas sesi itu (lewat kelasId).
+    // Boleh mengelola sesi: aslab, pengajarnya, atau asprak pengampu kelas sesi itu (lewat kelasId).
     function pengelolaSesi(data) {
-      return data.asistenId == request.auth.uid
+      return isAslab()
+        || data.asistenId == request.auth.uid
         || ('kelasId' in data && pengampuKelas(data.kelasId));
     }
 
@@ -172,9 +173,10 @@ service cloud.firestore {
       // Praktikan hanya membaca sesi yang memuat dirinya di pesertaIds; staf lab membaca sesi operasional.
       allow read: if isAsisten() || isPeserta(resource.data);
 
-      // Staf lab membuat sesi untuk dirinya sendiri.
+      // Asprak membuat sesi untuk dirinya sendiri; aslab boleh membuatkan sesi untuk asprak mana pun.
       allow create: if isAsisten()
-        && request.resource.data.asistenId == request.auth.uid
+        && (isAslab() || request.resource.data.asistenId == request.auth.uid)
+        && request.resource.data.asistenId is string
         && request.resource.data.asistenNama is string
         // Matkul & Kelas: aslab bebas; asprak wajib menautkan kelas yang dia ampu.
         && (isAslab()
@@ -354,10 +356,28 @@ service cloud.firestore {
             && request.resource.data.get('menitTerlambat', 0) > 0)
         );
 
+      // Denda alpha (keputusan PM 30 Nov 2026, PIC B): asprak pengelola sesi / aslab membuat denda
+      // untuk peserta yang tidak presensi dan tidak punya izin diterima, setelah sesi ditutup.
+      allow create: if isAsisten()
+        && request.resource.data.get('jenis', '') == 'alpha'
+        && request.resource.data.status == 'pending'
+        && request.resource.data.nominal is number
+        && request.resource.data.nominal > 0
+        && request.resource.data.jumlahMenitTerlambat == 0
+        && fineId == request.resource.data.sessionId + '_' + request.resource.data.userId
+        && exists(/databases/$(database)/documents/sessions/$(request.resource.data.sessionId))
+        && get(/databases/$(database)/documents/sessions/$(request.resource.data.sessionId)).data.status == 'ditutup'
+        && pengelolaSesi(get(/databases/$(database)/documents/sessions/$(request.resource.data.sessionId)).data)
+        && request.resource.data.userId in get(/databases/$(database)/documents/sessions/$(request.resource.data.sessionId)).data.pesertaIds
+        && !exists(/databases/$(database)/documents/attendances/$(fineId))
+        && !(exists(/databases/$(database)/documents/leaveRequests/$(fineId))
+             && get(/databases/$(database)/documents/leaveRequests/$(fineId)).data.status == 'diterima');
+
       allow update: if signedIn() && (
-        // (a) SRS4-05 (PIC B): staf lab membatalkan denda pending saat izin diterima
+        // (a) SRS4-05 (PIC B): staf lab membatalkan denda yang belum lunas — karena izin diterima,
+        //     atau langsung dengan alasan (izin telat, keputusan PM 30 Nov 2026).
         (isAsisten()
-          && resource.data.status == 'pending'
+          && resource.data.status in ['pending', 'processing', 'failed', 'expired']
           && request.resource.data.status in ['cancelled', 'dibatalkan_izin']
           && request.resource.data.diff(resource.data).affectedKeys()
                .hasOnly(['status', 'cancelledReason', 'cancelledBy', 'dibatalkanAlasan', 'updatedAt']))
