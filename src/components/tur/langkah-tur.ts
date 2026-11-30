@@ -1,4 +1,4 @@
-// Isi tur Beranda per peran. Praktikan dulu; asprak dan aslab menyusul dengan langkah sesuai perannya.
+// Isi tur Beranda per peran (praktikan, asprak, aslab). Target yang tidak ada di layar dilewati.
 import type { EfekMaskot, Ekspresi, GayaMaskot } from '@/components/tur/maskot-hadi';
 import type { IdTargetTur } from '@/components/tur/tur-context';
 import type { PeranTur } from '@/utils/tur';
@@ -18,16 +18,39 @@ export type LangkahTur = {
   konfeti?: boolean;
 };
 
+// Langkah pembuka & penutup yang sama untuk semua peran.
+const sambutan = (jumlah: string): LangkahTur => ({
+  id: 'sambutan',
+  judul: 'Meong! Aku Hadi',
+  isi: `Aku temani kamu kenalan sama HadirKu. Cuma sebentar, ${jumlah} langkah aja.`,
+  ekspresi: 'senang',
+  efek: 'hati',
+  gaya: 'lambai',
+  tombol: 'Ayo mulai',
+});
+
+const penutup = (judul: string): LangkahTur => ({
+  id: 'selesai',
+  judul,
+  isi: 'Tur ini cuma muncul sekali. Mau lihat lagi? Buka Profil, lalu Ulangi tur.',
+  ekspresi: 'bangga',
+  efek: 'hati',
+  gaya: 'lompat',
+  tombol: 'Mulai pakai HadirKu',
+  konfeti: true,
+});
+
+const kalender: LangkahTur = {
+  id: 'kalender',
+  target: 'kalender',
+  judul: 'Kalender jadwal',
+  isi: 'Titik magenta artinya ada praktikum. Ketuk tanggal untuk lihat sesinya.',
+  ekspresi: 'kedip',
+  efek: 'kilau',
+};
+
 const PRAKTIKAN: LangkahTur[] = [
-  {
-    id: 'sambutan',
-    judul: 'Meong! Aku Hadi',
-    isi: 'Aku temani kamu kenalan sama HadirKu. Cuma sebentar, tujuh langkah aja.',
-    ekspresi: 'senang',
-    efek: 'hati',
-    gaya: 'lambai',
-    tombol: 'Ayo mulai',
-  },
+  sambutan('delapan'),
   {
     id: 'sesi',
     target: 'sesi',
@@ -36,14 +59,7 @@ const PRAKTIKAN: LangkahTur[] = [
     ekspresi: 'normal',
     efek: 'seru',
   },
-  {
-    id: 'kalender',
-    target: 'kalender',
-    judul: 'Kalender jadwal',
-    isi: 'Titik magenta artinya ada praktikum. Ketuk tanggal untuk lihat sesinya.',
-    ekspresi: 'kedip',
-    efek: 'kilau',
-  },
+  kalender,
   {
     id: 'timeline',
     target: 'timeline',
@@ -51,6 +67,15 @@ const PRAKTIKAN: LangkahTur[] = [
     isi: 'Semua sesi di tanggal yang kamu pilih, urut dari pagi.',
     ekspresi: 'mikir',
     efek: 'tanya',
+  },
+  {
+    id: 'peta',
+    target: 'tab-peta',
+    bulat: true,
+    judul: 'Peta lab',
+    isi: 'Lihat letak lab, radius presensinya, dan posisimu. Presensi cuma bisa kalau kamu di dalam radius.',
+    ekspresi: 'normal',
+    efek: 'kilau',
   },
   {
     id: 'absen',
@@ -88,21 +113,119 @@ const PRAKTIKAN: LangkahTur[] = [
     ekspresi: 'kedip',
     efek: 'hati',
   },
+  penutup('Siap praktikum!'),
+];
+
+const ASPRAK: LangkahTur[] = [
+  sambutan('tujuh'),
   {
-    id: 'selesai',
-    judul: 'Siap praktikum!',
-    isi: 'Tur ini cuma muncul sekali. Mau lihat lagi? Buka Profil, lalu Ulangi tur.',
-    ekspresi: 'bangga',
-    efek: 'hati',
-    gaya: 'lompat',
-    tombol: 'Mulai pakai HadirKu',
-    konfeti: true,
+    id: 'tambah',
+    target: 'tambah',
+    bulat: true,
+    judul: 'Buat sesi',
+    isi: 'Tekan plus untuk membuat sesi praktikum di kelas yang kamu ampu. Jadwal yang bentrok akan ditolak.',
+    ekspresi: 'kaget',
+    efek: 'seru',
   },
+  {
+    id: 'sesi',
+    target: 'sesi',
+    judul: 'Sesi terdekat',
+    isi: 'Ketuk untuk buka detailnya. Di sana kamu membuka sesi, menampilkan QR, dan menutupnya setelah selesai.',
+    ekspresi: 'normal',
+    efek: 'seru',
+  },
+  kalender,
+  {
+    id: 'peta',
+    target: 'tab-peta',
+    bulat: true,
+    judul: 'Peta lab',
+    isi: 'Semua lab beserta radius presensi dan sesi yang sedang berjalan di tiap lab.',
+    ekspresi: 'mikir',
+    efek: 'tanya',
+  },
+  {
+    id: 'rekap',
+    target: 'tab-rekap',
+    bulat: true,
+    judul: 'Rekap kehadiran',
+    isi: 'Hadir, telat, izin, dan alpha per sesi. Denda yang belum lunas bisa dibatalkan dengan alasan dari detail sesi.',
+    ekspresi: 'bangga',
+    efek: 'kilau',
+  },
+  {
+    id: 'izin',
+    target: 'tab-izin',
+    bulat: true,
+    judul: 'Periksa izin',
+    isi: 'Pengajuan izin dan pindah kelas praktikan masuk ke sini. Putuskan terima atau tolak, jangan sampai kelamaan ya.',
+    ekspresi: 'sedih',
+    efek: null,
+  },
+  {
+    id: 'profil',
+    target: 'tab-profil',
+    bulat: true,
+    judul: 'Profil',
+    isi: 'Cek notifikasi dan status akunmu di sini.',
+    ekspresi: 'kedip',
+    efek: 'hati',
+  },
+  penutup('Siap mengajar!'),
+];
+
+const ASLAB: LangkahTur[] = [
+  sambutan('enam'),
+  {
+    id: 'segmen',
+    target: 'segmen',
+    judul: 'Sesi saya atau semua',
+    isi: 'Pilih Sesi saya untuk sesi yang kamu ajar, atau Semua sesi untuk memantau seluruh lab.',
+    ekspresi: 'mikir',
+    efek: 'tanya',
+  },
+  {
+    id: 'tambah',
+    target: 'tambah',
+    bulat: true,
+    judul: 'Buat sesi',
+    isi: 'Kamu bisa membuat sesi untuk asprak mana pun. Pilih asprak pengajarnya di formulir.',
+    ekspresi: 'kaget',
+    efek: 'seru',
+  },
+  {
+    id: 'sesi',
+    target: 'sesi',
+    judul: 'Sesi terdekat',
+    isi: 'Ketuk untuk buka detailnya: buka atau tutup sesi, lihat peserta, dan status denda.',
+    ekspresi: 'normal',
+    efek: 'seru',
+  },
+  kalender,
+  {
+    id: 'dashboard',
+    target: 'tab-dashboard',
+    bulat: true,
+    judul: 'Dashboard',
+    isi: 'Ringkasan lab, jadwal hari ini, keuangan denda, dan menu Kelola: lab, matkul & kelas, serta distribusi praktikan.',
+    ekspresi: 'bangga',
+    efek: 'kilau',
+  },
+  {
+    id: 'profil',
+    target: 'tab-profil',
+    bulat: true,
+    judul: 'Profil',
+    isi: 'Cek notifikasi dan status akunmu di sini.',
+    ekspresi: 'kedip',
+    efek: 'hati',
+  },
+  penutup('Siap mengelola lab!'),
 ];
 
 export const LANGKAH_TUR: Record<PeranTur, LangkahTur[]> = {
   praktikan: PRAKTIKAN,
-  // Belum dibuat: peran ini belum memulai tur (lihat Beranda).
-  asprak: [],
-  aslab: [],
+  asprak: ASPRAK,
+  aslab: ASLAB,
 };

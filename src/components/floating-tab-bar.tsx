@@ -49,9 +49,16 @@ export function FloatingTabBar({ state, navigation }: TabBarProps) {
   // supaya bar tidak melewati tepi layar.
   const { width: lebarLayar } = useWindowDimensions();
   const tanpaLabel = kecil && lebarLayar < 360;
-  // Tur Beranda menyorot tombol Izin, Catatan, Profil, dan Absen.
+  // Tur Beranda menyorot tombol tab (sesuai peran) dan tombol Absen.
   const daftarTur = useDaftarTargetTur();
-  const TARGET_TUR: Record<string, IdTargetTur> = { izin: 'tab-izin', catatan: 'tab-catatan', profil: 'tab-profil' };
+  const TARGET_TUR: Record<string, IdTargetTur> = {
+    peta: 'tab-peta',
+    izin: 'tab-izin',
+    catatan: 'tab-catatan',
+    rekap: 'tab-rekap',
+    dashboard: 'tab-dashboard',
+    profil: 'tab-profil',
+  };
 
   const tabs = state.routes
     .filter((route) => TAB_META[tabKey(route.name)] && !hidden.includes(tabKey(route.name)))

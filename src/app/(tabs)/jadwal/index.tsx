@@ -24,7 +24,7 @@ import { useSessions } from '@/hooks/use-sessions';
 import type { Attendance, Session } from '@/types';
 import { isAslabLike, isStafLab } from '@/types';
 import { kelasDiampu, sesiMilik } from '@/utils/kelas-praktikum';
-import { sudahLihatTur } from '@/utils/tur';
+import { peranTur, sudahLihatTur } from '@/utils/tur';
 
 const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
@@ -77,15 +77,15 @@ export default function BerandaJadwalScreen() {
   );
   const daySessions = sortedSessions.filter((session) => session.tanggal === selectedDate);
 
-  // Tur Beranda: muncul sekali per akun setelah praktikan pertama kali masuk (bisa diulang dari Profil).
+  // Tur Beranda: muncul sekali per akun & peran setelah pertama kali masuk (bisa diulang dari Profil).
   const tur = useTur();
   const mulaiTur = tur?.mulai;
-  const bolehTur = !loading && !error && currentUser?.role === 'praktikan';
+  const peran = !loading && !error ? peranTur(currentUser?.role) : null;
   useEffect(() => {
-    if (!bolehTur || !uid || !mulaiTur || sudahLihatTur(uid, 'praktikan')) return;
-    const t = setTimeout(() => mulaiTur('praktikan'), 700);
+    if (!peran || !uid || !mulaiTur || sudahLihatTur(uid, peran)) return;
+    const t = setTimeout(() => mulaiTur(peran), 700);
     return () => clearTimeout(t);
-  }, [bolehTur, uid, mulaiTur]);
+  }, [peran, uid, mulaiTur]);
   const target = (id: IdTargetTur) => tur?.daftarTarget(id);
 
   if (loading) {
@@ -126,10 +126,9 @@ export default function BerandaJadwalScreen() {
 
         <View style={styles.headerActions}>
           {isAsisten ? (
-            <RoundButton
-              icon="add"
-              onPress={() => router.push('/jadwal/form' as any)}
-            />
+            <View ref={target('tambah')} collapsable={false}>
+              <RoundButton icon="add" onPress={() => router.push('/jadwal/form' as Href)} />
+            </View>
           ) : null}
           <Pressable onPress={() => router.push('/profil' as Href)}>
             <Avatar nama={currentUser?.nama ?? '?'} size={48} />
@@ -138,6 +137,7 @@ export default function BerandaJadwalScreen() {
       </View>
 
       {isAslab ? (
+        <View ref={target('segmen')} collapsable={false}>
         <PilihSegmen
           opsi={[
             { value: 'saya', label: 'Sesi saya' },
@@ -146,6 +146,7 @@ export default function BerandaJadwalScreen() {
           nilai={lingkup}
           onPilih={setLingkup}
         />
+        </View>
       ) : null}
 
       <View ref={target('sesi')} collapsable={false} style={styles.targetTur}>

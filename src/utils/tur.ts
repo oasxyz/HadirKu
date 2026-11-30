@@ -3,9 +3,19 @@
 // Bila berkas tidak bisa dibaca/ditulis, tur dianggap belum dilihat: paling buruk tur muncul lagi.
 import { File, Paths } from 'expo-file-system';
 
+import type { Role } from '@/types';
+import { isAslabLike, isAsprakLike } from '@/types';
 import { Logger } from '@/utils/logger';
 
 export type PeranTur = 'praktikan' | 'asprak' | 'aslab';
+
+/** Peran tur dari role akun ('asisten' = alias lama asprak). */
+export function peranTur(role: Role | null | undefined): PeranTur | null {
+  if (isAslabLike(role)) return 'aslab';
+  if (isAsprakLike(role)) return 'asprak';
+  if (role === 'praktikan') return 'praktikan';
+  return null;
+}
 
 function berkas(uid: string, peran: PeranTur): File {
   // uid Firebase hanya berisi huruf dan angka, aman dipakai sebagai nama berkas.

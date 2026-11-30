@@ -7,7 +7,19 @@ import type { NativeScrollEvent, NativeSyntheticEvent, ScrollView, View } from '
 import { useCurrentUser } from '@/context/auth-context';
 import { tandaiTurDilihat, type PeranTur } from '@/utils/tur';
 
-export type IdTargetTur = 'sesi' | 'kalender' | 'timeline' | 'tab-absen' | 'tab-izin' | 'tab-catatan' | 'tab-profil';
+export type IdTargetTur =
+  | 'sesi'
+  | 'kalender'
+  | 'timeline'
+  | 'tambah'
+  | 'segmen'
+  | 'tab-peta'
+  | 'tab-absen'
+  | 'tab-izin'
+  | 'tab-catatan'
+  | 'tab-rekap'
+  | 'tab-dashboard'
+  | 'tab-profil';
 
 type NilaiTur = {
   peran: PeranTur | null;

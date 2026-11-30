@@ -22,6 +22,7 @@ import {
 import { useFines } from '@/hooks/use-fines';
 import { tujuanNotifikasi } from '@/utils/tujuan-notifikasi';
 import { isAslabLike, isStafLab } from '@/types';
+import { peranTur } from '@/utils/tur';
 
 // SRS4-04: Profil hanya menampilkan 3 notifikasi terbaru; sisanya di halaman /notifikasi.
 const MAKS_NOTIF = 3;
@@ -69,11 +70,14 @@ export default function ProfilScreen() {
         : 'Belum ada tagihan denda';
   const nimDisplay = currentUser?.nim || 'Belum diisi';
   const tur = useTur();
+  const peranSaya = peranTur(currentUser?.role);
 
   // Ulangi tur Beranda: kembali ke Beranda dulu, lalu Hadi mulai memandu.
   function ulangiTur() {
     router.navigate('/jadwal' as Href);
-    setTimeout(() => tur?.mulai('praktikan'), 450);
+    setTimeout(() => {
+      if (peranSaya) tur?.mulai(peranSaya);
+    }, 450);
   }
 
   async function handleLogout() {
@@ -143,8 +147,8 @@ export default function ProfilScreen() {
         </Pressable>
       ) : null}
 
-      {/* Tur Beranda bersama Hadi bisa diputar ulang kapan saja (praktikan). */}
-      {currentUser?.role === 'praktikan' && tur ? (
+      {/* Tur Beranda bersama Hadi bisa diputar ulang kapan saja (semua peran). */}
+      {peranSaya && tur ? (
         <Pressable
           onPress={ulangiTur}
           accessibilityRole="button"
