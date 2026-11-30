@@ -5,7 +5,7 @@ import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } fro
 
 import { IlustrasiPapanKlip } from '@/components/ilustrasi';
 import { TextField } from '@/components/text-field';
-import { Chip, GlassCard, Screen, SelectField, TopBar } from '@/components/ui';
+import { GlassCard, Screen, SelectField, TopBar } from '@/components/ui';
 import { OPSI_KELAS } from '@/constants/kelas';
 import { useToast } from '@/components/toast';
 import { Palette } from '@/constants/theme';
@@ -18,7 +18,9 @@ export default function LengkapiProfilScreen() {
 
   const [nama, setNama] = useState(firebaseUser?.displayName ?? '');
   const [nim, setNim] = useState('');
-  const [role, setRole] = useState<Role>('praktikan');
+  // Celah keamanan (audit 30 Nov 2026): daftar mandiri hanya sebagai praktikan. Asprak dibuat
+  // aslab lewat Bulk Import Asprak (NIM sama → akun ini dinaikkan jadi asprak).
+  const role: Role = 'praktikan';
   const [kelas, setKelas] = useState('');
 
   const [loading, setLoading] = useState(false);
@@ -144,22 +146,12 @@ export default function LengkapiProfilScreen() {
               style={styles.disabledInput}
             />
 
-            {/* Pilihan Peran (SRS 4.2: role kanonis 'asprak'; aslab tidak bisa self-register) */}
+            {/* Peran: daftar mandiri selalu praktikan; asisten praktikum didaftarkan aslab. */}
             <View style={styles.roleSection}>
-              <Text style={styles.roleLabel}>Peran Akun</Text>
-              <View style={styles.chips}>
-                <Chip
-                  label="Praktikan"
-                  selected={role === 'praktikan'}
-                  onPress={() => setRole('praktikan')}
-                />
-                <Chip
-                  label="Asisten Praktikum"
-                  selected={role === 'asprak' || role === 'asisten'}
-                  onPress={() => setRole('asprak')}
-                />
-              </View>
-              <Text style={styles.roleHint}>Peran tidak bisa diubah setelah mendaftar.</Text>
+              <Text style={styles.roleLabel}>Peran Akun: Praktikan</Text>
+              <Text style={styles.roleHint}>
+                Asisten praktikum? Daftar sebagai praktikan dulu, lalu minta aslab menjadikanmu asprak lewat NIM.
+              </Text>
             </View>
 
             {/* Kelas menentukan sesi praktikum yang otomatis diikuti praktikan. */}

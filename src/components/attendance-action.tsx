@@ -3,6 +3,7 @@ import {
   doc,
   getFirestore,
   runTransaction,
+  serverTimestamp,
 } from '@react-native-firebase/firestore';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -273,7 +274,9 @@ export function AttendanceAction({
           const attendancePayload: Record<string, unknown> = {
             sessionId,
             userId: currentUserId,
-            waktuPresensi,
+            // Audit 30 Nov 2026: jam presensi memakai jam server; rules menghitung ulang telat/tidaknya
+            // dan menolak bila hasil HP (denda ada/tidak) tidak cocok dengan jam server.
+            waktuPresensi: serverTimestamp(),
             kode: trimmed,
             metode,
             menitTerlambat: keterlambatan.menitTerlambat,
@@ -367,7 +370,7 @@ export function AttendanceAction({
             : msg === 'ALREADY_EXCUSED'
               ? 'Pengajuan izin Anda sudah diterima untuk sesi ini'
               : code === 'firestore/permission-denied' || code === 'permission-denied'
-                ? 'Kode sesi tidak sesuai atau sesi sudah ditutup'
+                ? 'Presensi ditolak. Pastikan kode benar, sesi masih dibuka, dan jam HP memakai waktu otomatis, lalu coba lagi.'
                 : toUserErrorMessage(err);
         setError(pesan);
         tampilkanToast(pesan, 'error', 'Presensi gagal');
