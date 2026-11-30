@@ -6,6 +6,7 @@ import { router, type Href } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { KOTAK_FILTER_TEBAL } from '@/components/kotak-tebal';
 import { IlustrasiTagihan } from '@/components/dashboard/ilustrasi-dashboard';
 import { BarProgres } from '@/components/dashboard/kartu-dashboard';
 import { ErrorBoundary } from '@/components/error-boundary';
@@ -255,7 +256,7 @@ export default function PembayaranScreen() {
                 accessibilityRole="button"
                 accessibilityState={{ selected: terpilih }}
                 accessibilityLabel={`${k.label} ${jumlah} tagihan, ketuk untuk menyaring daftar`}
-                style={({ pressed }) => [styles.kotak, terpilih && styles.kotakTerpilih, pressed && styles.pressed]}>
+                style={({ pressed }) => [styles.kotak, terpilih && styles.kotakTerpilih, pressed && styles.kotakDitekan]}>
                 <Text style={[styles.kotakAngka, { color: terpilih ? '#FFFFFF' : k.warna }]}>{jumlah}</Text>
                 <Text style={[styles.kotakLabel, terpilih && { color: '#FFFFFF' }]} numberOfLines={1}>
                   {k.label}
@@ -396,20 +397,11 @@ const styles = StyleSheet.create({
   dendaArt: { marginRight: -4 },
   pilBaris: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
   kotakBaris: { flexDirection: 'row', gap: 8 },
-  kotak: {
-    alignItems: 'center',
-    backgroundColor: '#F7F6FB',
-    borderColor: Palette.border,
-    borderRadius: 18,
-    borderWidth: 1,
-    flex: 1,
-    gap: 2,
-    paddingHorizontal: 4,
-    paddingVertical: 14,
-  },
-  kotakTerpilih: { backgroundColor: Palette.ink, borderColor: Palette.ink },
-  kotakAngka: { fontSize: 24, fontWeight: '700' },
-  kotakLabel: { color: Palette.textSecondary, fontSize: 11, fontWeight: '600' },
+  kotak: KOTAK_FILTER_TEBAL.kotak,
+  kotakTerpilih: KOTAK_FILTER_TEBAL.terpilih,
+  kotakDitekan: KOTAK_FILTER_TEBAL.ditekan,
+  kotakAngka: KOTAK_FILTER_TEBAL.angka,
+  kotakLabel: KOTAK_FILTER_TEBAL.label,
   countLabel: { color: Palette.textMuted, fontSize: 12 },
   cardList: { gap: Spacing.two },
   fineCard: {

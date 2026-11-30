@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 
+import { KOTAK_FILTER_TEBAL } from '@/components/kotak-tebal';
 import { useToast } from '@/components/toast';
 import { IlustrasiDitutup } from '@/components/ilustrasi';
 import { DeviceStatusCard, DigitBoxes, formatRupiah, shadow } from '@/components/ui';
@@ -438,7 +439,7 @@ function SessionFinesCard({
                 accessibilityRole="button"
                 accessibilityState={{ selected: terpilih }}
                 accessibilityLabel={`${k.label} ${jumlah[k.key]} denda, ketuk untuk menyaring`}
-                style={({ pressed }) => [styles.dendaKotak, terpilih && styles.dendaKotakPilih, pressed && styles.pressed]}>
+                style={({ pressed }) => [styles.dendaKotak, terpilih && styles.dendaKotakPilih, pressed && styles.dendaKotakDitekan]}>
                 <Text style={[styles.dendaKotakAngka, { color: terpilih ? '#FFFFFF' : k.warna }]}>{jumlah[k.key]}</Text>
                 <Text style={[styles.dendaKotakLabel, terpilih && { color: '#FFFFFF' }]}>{k.label}</Text>
               </Pressable>
@@ -564,19 +565,11 @@ const styles = StyleSheet.create({
   dendaJudul: { color: Palette.text, fontSize: 16, fontWeight: '700' },
   dendaSub: { color: Palette.textSecondary, fontSize: 12, lineHeight: 17 },
   dendaKotakBaris: { flexDirection: 'row', gap: 8 },
-  dendaKotak: {
-    alignItems: 'center',
-    backgroundColor: '#F7F6FB',
-    borderColor: Palette.border,
-    borderRadius: 18,
-    borderWidth: 1,
-    flex: 1,
-    gap: 2,
-    paddingVertical: 12,
-  },
-  dendaKotakPilih: { backgroundColor: Palette.ink, borderColor: Palette.ink },
-  dendaKotakAngka: { fontSize: 22, fontWeight: '700' },
-  dendaKotakLabel: { color: Palette.textSecondary, fontSize: 11, fontWeight: '600' },
+  dendaKotak: KOTAK_FILTER_TEBAL.kotak,
+  dendaKotakPilih: KOTAK_FILTER_TEBAL.terpilih,
+  dendaKotakDitekan: KOTAK_FILTER_TEBAL.ditekan,
+  dendaKotakAngka: { ...KOTAK_FILTER_TEBAL.angka, fontSize: 22 },
+  dendaKotakLabel: KOTAK_FILTER_TEBAL.label,
   dendaBaris: {
     alignItems: 'center',
     backgroundColor: '#F7F6FB',

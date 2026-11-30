@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { KOTAK_FILTER_TEBAL } from '@/components/kotak-tebal';
 import { LembarBawah } from '@/components/dashboard/lembar-bawah';
 import { Isian, PesanGalat, PilihSegmen, ProgresIsian } from '@/components/kelola/bagian-kelola';
 import { GridKelas } from '@/components/matkul/lembar-matkul';
@@ -433,7 +434,7 @@ function KotakFilter({
       accessibilityRole="button"
       accessibilityState={{ selected: terpilih }}
       accessibilityLabel={`${label} ${nilai} baris, ketuk untuk menyaring daftar`}
-      style={({ pressed }) => [styles.kotak, terpilih && styles.kotakTerpilih, pressed && { opacity: 0.75 }]}>
+      style={({ pressed }) => [styles.kotak, terpilih && styles.kotakTerpilih, pressed && styles.kotakDitekan]}>
       <Text style={[styles.kotakAngka, { color: terpilih ? '#FFFFFF' : warna }]}>{nilai}</Text>
       <Text style={[styles.kotakLabel, terpilih && { color: '#FFFFFF' }]} numberOfLines={1}>
         {label}
@@ -459,20 +460,11 @@ const styles = StyleSheet.create({
   wrapper: { gap: 12 },
   ringkas: { gap: 12 },
   kotakBaris: { flexDirection: 'row', gap: 8 },
-  kotak: {
-    alignItems: 'center',
-    backgroundColor: '#F7F6FB',
-    borderColor: Palette.border,
-    borderRadius: 18,
-    borderWidth: 1,
-    flex: 1,
-    gap: 2,
-    paddingHorizontal: 4,
-    paddingVertical: 14,
-  },
-  kotakTerpilih: { backgroundColor: Palette.ink, borderColor: Palette.ink },
-  kotakAngka: { fontSize: 24, fontWeight: '700' },
-  kotakLabel: { color: Palette.textSecondary, fontSize: 11, fontWeight: '600' },
+  kotak: KOTAK_FILTER_TEBAL.kotak,
+  kotakTerpilih: KOTAK_FILTER_TEBAL.terpilih,
+  kotakDitekan: KOTAK_FILTER_TEBAL.ditekan,
+  kotakAngka: KOTAK_FILTER_TEBAL.angka,
+  kotakLabel: KOTAK_FILTER_TEBAL.label,
   kosong: { color: Palette.textMuted, fontSize: 12.5, paddingVertical: 8, textAlign: 'center' },
   massal: { flexDirection: 'row', gap: 10 },
   massalTombol: {

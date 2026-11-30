@@ -65,3 +65,35 @@ const styles = StyleSheet.create({
     fontSize: 11,
   },
 });
+
+/**
+ * Gaya kotak filter angka (Catatan, Rekap, Tagihan, Bulk Import, Status Denda Peserta): ubin
+ * putih tebal berbibir 4px, jadi hitam saat dipilih, turun saat ditekan. Disebar ke StyleSheet
+ * tiap layar supaya kelima tempat selalu sama.
+ */
+export const KOTAK_FILTER_TEBAL = {
+  kotak: {
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderColor: '#E6E0EE',
+    borderRadius: 16,
+    borderWidth: 2,
+    boxShadow: '0 4px 0 #E6E0EE',
+    flex: 1,
+    gap: 2,
+    marginBottom: 4,
+    paddingHorizontal: 4,
+    paddingVertical: 12,
+  },
+  terpilih: {
+    backgroundColor: Palette.ink,
+    borderColor: Palette.ink,
+    boxShadow: '0 4px 0 #000000',
+  },
+  ditekan: {
+    boxShadow: 'none',
+    transform: [{ translateY: 4 }],
+  },
+  angka: { fontSize: 24, fontWeight: '800' },
+  label: { color: Palette.textSecondary, fontSize: 11.5, fontWeight: '700' },
+} as const;

@@ -6,6 +6,7 @@ import {
   StatusKehadiranBadge,
   WARNA_ANGKA_STATUS,
 } from '@/components/status-kehadiran-badge';
+import { KOTAK_FILTER_TEBAL } from '@/components/kotak-tebal';
 import { IlustrasiKosong, IlustrasiPapanKlip } from '@/components/ilustrasi';
 import {
   GlassCard,
@@ -163,7 +164,7 @@ function SummaryBox({
       accessibilityRole="button"
       accessibilityState={{ selected }}
       accessibilityLabel={`${label} ${count} sesi, ketuk untuk menyaring riwayat`}
-      style={({ pressed }) => [styles.summaryBox, selected && styles.summaryBoxSelected, pressed && styles.pressed]}>
+      style={({ pressed }) => [styles.summaryBox, selected && styles.summaryBoxSelected, pressed && styles.summaryBoxDitekan]}>
       <Text style={[styles.summaryCount, { color: selected ? '#FFFFFF' : WARNA_ANGKA_STATUS[status] }]}>{count}</Text>
       <Text style={[styles.summaryLabel, selected && styles.summaryLabelSelected]} numberOfLines={1}>
         {label}
@@ -224,21 +225,9 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 8,
   },
-  summaryBox: {
-    alignItems: 'center',
-    backgroundColor: '#F7F6FB',
-    borderColor: Palette.border,
-    borderRadius: 18,
-    borderWidth: 1,
-    flex: 1,
-    gap: 2,
-    paddingHorizontal: 4,
-    paddingVertical: 14,
-  },
-  summaryBoxSelected: {
-    backgroundColor: Palette.ink,
-    borderColor: Palette.ink,
-  },
+  summaryBox: KOTAK_FILTER_TEBAL.kotak,
+  summaryBoxSelected: KOTAK_FILTER_TEBAL.terpilih,
+  summaryBoxDitekan: KOTAK_FILTER_TEBAL.ditekan,
   summaryLabelSelected: {
     color: '#FFFFFF',
   },
@@ -256,15 +245,8 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
   },
-  summaryCount: {
-    fontSize: 24,
-    fontWeight: '700',
-  },
-  summaryLabel: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: Palette.textSecondary,
-  },
+  summaryCount: KOTAK_FILTER_TEBAL.angka,
+  summaryLabel: KOTAK_FILTER_TEBAL.label,
   belumHint: {
     fontSize: 12,
     color: Palette.textMuted,
