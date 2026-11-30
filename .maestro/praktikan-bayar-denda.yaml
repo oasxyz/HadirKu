@@ -10,9 +10,8 @@ appId: com.oasxyz.HadirKu
       SANDI: ${PRAKTIKAN_SANDI}
 - openLink: "hadirku://pembayaran"
 - extendedWaitUntil:
-    visible: "Ringkasan Tagihan"
+    visible: "Denda belum dibayar"
     timeout: 20000
-- assertVisible: "Total Belum Dibayar"
 - assertVisible: "Daftar Tagihan"
 - tapOn: "Menunggu"
 - extendedWaitUntil:

@@ -1,62 +1,58 @@
 // SRS4-08 (PIC C — Yustinus): halaman riwayat pembayaran dan daftar tagihan denda praktikan.
 // Dibuka dari tab Profil praktikan atau deep link notifikasi pembayaran.
-import { Ionicons } from '@expo/vector-icons';
+// Tampilan (PIC B — Annis, disetujui tim): bergaya Dashboard Aslab — kartu denda lilac, kotak filter
+// seperti Rekap, baris tagihan seperti Matkul & Kelas, keadaan kosong berilustrasi bergerak.
 import { router, type Href } from 'expo-router';
 import { useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { IlustrasiTagihan } from '@/components/dashboard/ilustrasi-dashboard';
+import { BarProgres } from '@/components/dashboard/kartu-dashboard';
 import { ErrorBoundary } from '@/components/error-boundary';
+import { Pil } from '@/components/kelola/bagian-kelola';
+import { IlustrasiKartuBayar, IlustrasiStrukBeres } from '@/components/tagihan/ilustrasi-tagihan-kosong';
 import {
-  Badge,
-  type BadgeTone,
-  Chip,
   DeviceStatusCard,
-  EmptyNote,
+  formatRupiah,
   GlassCard,
-  MoneyText,
   Screen,
   SectionTitle,
+  shadow,
   TopBar,
 } from '@/components/ui';
 import { Palette, Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/auth-context';
 import { useFines } from '@/hooks/use-fines';
 import { usePayments } from '@/hooks/use-payments';
-import { isStafLab, type Fine, type FineStatus, type Payment, type PaymentStatus } from '@/types';
+import { isStafLab, type Fine, type FineStatus, type PaymentStatus } from '@/types';
 
 type FilterStatus = 'semua' | 'menunggu' | 'berhasil' | 'gagal' | 'dibatalkan';
 
-const FILTER_OPTIONS: { key: FilterStatus; label: string }[] = [
-  { key: 'semua', label: 'Semua' },
-  { key: 'menunggu', label: 'Menunggu' },
-  { key: 'berhasil', label: 'Berhasil' },
-  { key: 'gagal', label: 'Gagal / Kedaluwarsa' },
-  { key: 'dibatalkan', label: 'Dibatalkan' },
+// Kotak filter (ketuk lagi = semua). Warna angka: hitam menunggu, magenta berhasil, merah gagal, abu batal.
+const KOTAK_FILTER: { key: Exclude<FilterStatus, 'semua'>; label: string; warna: string }[] = [
+  { key: 'menunggu', label: 'Menunggu', warna: Palette.text },
+  { key: 'berhasil', label: 'Berhasil', warna: Palette.primary },
+  { key: 'gagal', label: 'Gagal', warna: Palette.danger },
+  { key: 'dibatalkan', label: 'Batal', warna: Palette.textMuted },
 ];
 
-const FINE_STATUS_META: Record<FineStatus, { label: string; tone: BadgeTone }> = {
-  pending: { label: 'Menunggu', tone: 'warning' },
-  processing: { label: 'Diproses', tone: 'info' },
-  paid: { label: 'Lunas', tone: 'primary' },
-  cancelled: { label: 'Dibatalkan', tone: 'muted' },
-  failed: { label: 'Gagal', tone: 'danger' },
-  expired: { label: 'Kedaluwarsa', tone: 'dark' },
+// Status ditampilkan sebagai teks berwarna (tanpa badge). Merah hanya untuk gagal/ditolak.
+const FINE_STATUS_META: Record<FineStatus, { label: string; warna: string }> = {
+  pending: { label: 'Menunggu', warna: Palette.text },
+  processing: { label: 'Diproses', warna: Palette.text },
+  paid: { label: 'Lunas', warna: Palette.primary },
+  cancelled: { label: 'Dibatalkan', warna: Palette.textMuted },
+  failed: { label: 'Gagal', warna: Palette.danger },
+  expired: { label: 'Kedaluwarsa', warna: Palette.danger },
 };
 
-const PAYMENT_STATUS_META: Record<PaymentStatus, { label: string; tone: BadgeTone }> = {
-  pending: { label: 'Menunggu', tone: 'warning' },
-  settlement: { label: 'Berhasil', tone: 'primary' },
-  expire: { label: 'Kedaluwarsa', tone: 'dark' },
-  cancel: { label: 'Dibatalkan', tone: 'muted' },
-  deny: { label: 'Ditolak', tone: 'danger' },
-  failure: { label: 'Gagal', tone: 'danger' },
+const PAYMENT_STATUS_META: Record<PaymentStatus, { label: string; warna: string }> = {
+  pending: { label: 'Menunggu', warna: Palette.text },
+  settlement: { label: 'Berhasil', warna: Palette.primary },
+  expire: { label: 'Kedaluwarsa', warna: Palette.danger },
+  cancel: { label: 'Dibatalkan', warna: Palette.textMuted },
+  deny: { label: 'Ditolak', warna: Palette.danger },
+  failure: { label: 'Gagal', warna: Palette.danger },
 };
 
 const LABEL_METODE: Record<string, string> = {
@@ -129,16 +125,6 @@ export default function PembayaranScreen() {
     userId: currentUserId,
     enabled: isPraktikan,
   });
-
-  const latestPaymentByFineId = useMemo(() => {
-    const map = new Map<string, Payment>();
-    payments.forEach((payment) => {
-      if (!map.has(payment.fineId)) {
-        map.set(payment.fineId, payment);
-      }
-    });
-    return map;
-  }, [payments]);
 
   const summary = useMemo(() => {
     let totalBelumDibayar = 0;
@@ -220,128 +206,131 @@ export default function PembayaranScreen() {
   }
 
   const loading = finesLoading || paymentsLoading;
+  const perluDibayar = summary.jumlahBelumDibayar + summary.jumlahGagal;
+  const terselesaikan = perluDibayar + summary.jumlahLunas;
+  const persenLunas = terselesaikan ? Math.round((summary.jumlahLunas / terselesaikan) * 100) : 0;
 
   return (
     <Screen withTabBar={false} header={<TopBar title="Pembayaran" back fallback="/profil" />}>
       <ErrorBoundary fallbackTitle="Halaman Pembayaran Bermasalah">
-        {/* Ringkasan total tagihan belum dibayar */}
-        <GlassCard style={styles.summaryCard}>
-          <Text style={styles.summaryEyebrow}>Ringkasan Tagihan</Text>
-          <Text style={styles.summaryLabel}>Total Belum Dibayar</Text>
-          <MoneyText value={summary.totalBelumDibayar} />
-          <View style={styles.summaryStatsRow}>
-            <View style={styles.summaryStatBox}>
-              <Text style={styles.summaryStatValue}>
-                {summary.jumlahBelumDibayar + summary.jumlahGagal}
-              </Text>
-              <Text style={styles.summaryStatLabel}>Perlu Dibayar</Text>
+        {/* Ringkasan: kartu lilac seperti kartu "Denda belum dibayar" di Dashboard Aslab */}
+        <View style={styles.denda}>
+          <View style={styles.dendaTeks}>
+            <Text style={styles.dendaLabel}>Denda belum dibayar</Text>
+            <Text style={styles.dendaAngka}>{formatRupiah(summary.totalBelumDibayar)}</Text>
+            <View style={styles.pilBaris}>
+              {perluDibayar > 0 ? (
+                <>
+                  <Pil tebal>{perluDibayar} perlu dibayar</Pil>
+                  <Pil>{summary.jumlahLunas} lunas</Pil>
+                </>
+              ) : (
+                <Pil tebal>{summary.totalTagihan > 0 ? 'Semua sudah lunas' : 'Tidak ada tagihan'}</Pil>
+              )}
             </View>
-            <View style={styles.summaryDivider} />
-            <View style={styles.summaryStatBox}>
-              <Text style={styles.summaryStatValue}>{summary.jumlahLunas}</Text>
-              <Text style={styles.summaryStatLabel}>Lunas</Text>
-            </View>
-            <View style={styles.summaryDivider} />
-            <View style={styles.summaryStatBox}>
-              <Text style={styles.summaryStatValue}>{summary.totalTagihan}</Text>
-              <Text style={styles.summaryStatLabel}>Total Tagihan</Text>
-            </View>
+            {terselesaikan > 0 ? (
+              <>
+                <BarProgres persen={persenLunas} />
+                <Text style={styles.dendaKet}>{persenLunas}% denda sudah lunas</Text>
+              </>
+            ) : (
+              <Text style={styles.dendaKet}>Datang tepat waktu terus, ya.</Text>
+            )}
           </View>
-        </GlassCard>
+          <View style={styles.dendaArt}>
+            {perluDibayar > 0 ? <IlustrasiTagihan lebar={92} /> : <IlustrasiStrukBeres lebar={96} />}
+          </View>
+        </View>
 
-        {/* Filter status tagihan */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.filterRow}>
-          {FILTER_OPTIONS.map((option) => (
-            <Chip
-              key={option.key}
-              label={option.label}
-              selected={filter === option.key}
-              onPress={() => setFilter(option.key)}
-            />
-          ))}
-        </ScrollView>
+        {/* Filter status: kotak seperti Hadir/Sakit/Izin/Belum Hadir di Rekap; ketuk lagi untuk semua */}
+        <View style={styles.kotakBaris}>
+          {KOTAK_FILTER.map((k) => {
+            const terpilih = filter === k.key;
+            const jumlah = fines.filter((f) => matchesFilter(f.status, k.key)).length;
+            return (
+              <Pressable
+                key={k.key}
+                onPress={() => setFilter(terpilih ? 'semua' : k.key)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: terpilih }}
+                accessibilityLabel={`${k.label} ${jumlah} tagihan, ketuk untuk menyaring daftar`}
+                style={({ pressed }) => [styles.kotak, terpilih && styles.kotakTerpilih, pressed && styles.pressed]}>
+                <Text style={[styles.kotakAngka, { color: terpilih ? '#FFFFFF' : k.warna }]}>{jumlah}</Text>
+                <Text style={[styles.kotakLabel, terpilih && { color: '#FFFFFF' }]} numberOfLines={1}>
+                  {k.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
 
         {/* Daftar Tagihan Denda */}
         <SectionTitle
           title="Daftar Tagihan"
-          right={<Text style={styles.countLabel}>{filteredFines.length} item</Text>}
+          right={<Text style={styles.countLabel}>{filteredFines.length} tagihan</Text>}
         />
 
         {finesError ? (
-          <DeviceStatusCard
-            title="Gagal Memuat Tagihan"
-            message={finesError}
-          />
+          <DeviceStatusCard title="Gagal Memuat Tagihan" message={finesError} />
         ) : loading ? (
           <GlassCard style={styles.loadingCard}>
             <ActivityIndicator size="small" color={Palette.primary} />
             <Text style={styles.loadingText}>Memuat data tagihan dan pembayaran...</Text>
           </GlassCard>
         ) : filteredFines.length === 0 ? (
-          <EmptyNote
-            icon="receipt-outline"
+          <DeviceStatusCard
+            title={filter === 'semua' ? 'Belum Ada Tagihan' : 'Tidak Ada Tagihan'}
             message={
               filter === 'semua'
-                ? 'Belum ada tagihan denda keterlambatan pada akun Anda.'
-                : 'Tidak ada tagihan denda dengan status yang dipilih.'
+                ? 'Tagihan muncul di sini kalau kamu presensi lewat batas toleransi telat.'
+                : 'Belum ada tagihan dengan status ini. Ketuk kotaknya lagi untuk melihat semua.'
             }
+            ilustrasi={filter === 'semua' ? <IlustrasiStrukBeres lebar={116} /> : <IlustrasiKartuBayar lebar={104} />}
           />
         ) : (
           <View style={styles.cardList}>
             {filteredFines.map((fine) => (
-              <FineCard
-                key={fine.id}
-                fine={fine}
-                payment={latestPaymentByFineId.get(fine.id) ?? null}
-                onPress={() => openFineDetail(fine.id)}
-              />
+              <FineCard key={fine.id} fine={fine} onPress={() => openFineDetail(fine.id)} />
             ))}
           </View>
         )}
 
-        {/* Riwayat Transaksi Pembayaran Midtrans */}
+        {/* Riwayat Transaksi Pembayaran Midtrans, satu kartu dengan garis pemisah */}
         <SectionTitle
           title="Riwayat Transaksi"
           right={<Text style={styles.countLabel}>{payments.length} transaksi</Text>}
         />
 
         {paymentsError ? (
-          <DeviceStatusCard
-            title="Gagal Memuat Transaksi"
-            message={paymentsError}
-          />
+          <DeviceStatusCard title="Gagal Memuat Transaksi" message={paymentsError} />
         ) : payments.length === 0 ? (
-          <EmptyNote
-            icon="card-outline"
-            message="Belum ada riwayat transaksi pembayaran Midtrans."
+          <DeviceStatusCard
+            title="Belum Ada Transaksi"
+            message="Pembayaran lewat Midtrans tercatat otomatis di sini."
+            ilustrasi={<IlustrasiKartuBayar lebar={108} />}
           />
         ) : (
-          <View style={styles.cardList}>
-            {payments.map((payment) => {
+          <View style={styles.trx}>
+            {payments.map((payment, i) => {
               const meta = PAYMENT_STATUS_META[payment.status];
               return (
                 <Pressable
                   key={payment.id}
                   accessibilityRole="button"
+                  accessibilityLabel={`${labelMetode(payment.paymentType)}, ${meta.label}, ${formatRupiah(payment.nominal)}`}
                   onPress={() => openFineDetail(payment.fineId)}
-                  style={({ pressed }) => [styles.paymentCard, pressed && styles.pressed]}>
-                  <View style={styles.paymentHeader}>
-                    <Text style={styles.paymentTitle} numberOfLines={1}>
+                  style={({ pressed }) => [styles.trxBaris, i > 0 && styles.trxGaris, pressed && styles.pressed]}>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text style={styles.trxJudul} numberOfLines={1}>
                       {labelMetode(payment.paymentType)}
                     </Text>
-                    <Badge label={meta.label} tone={meta.tone} />
-                  </View>
-                  <Text style={styles.paymentOrderId} numberOfLines={1}>
-                    {payment.midtransOrderId}
-                  </Text>
-                  <View style={styles.paymentFooter}>
-                    <Text style={styles.paymentTime}>
-                      {formatWaktuSingkat(payment.settledAt ?? payment.createdAt)}
+                    <Text style={styles.trxSub} numberOfLines={1}>
+                      {payment.midtransOrderId} · {formatWaktuSingkat(payment.settledAt ?? payment.createdAt)}
                     </Text>
-                    <MoneyText value={payment.nominal} />
+                  </View>
+                  <View style={{ alignItems: 'flex-end', gap: 2 }}>
+                    <Text style={[styles.trxNominal, { color: meta.warna }]}>{formatRupiah(payment.nominal)}</Text>
+                    <Text style={[styles.trxStatus, { color: meta.warna }]}>{meta.label}</Text>
                   </View>
                 </Pressable>
               );
@@ -353,54 +342,28 @@ export default function PembayaranScreen() {
   );
 }
 
-function FineCard({
-  fine,
-  payment,
-  onPress,
-}: {
-  fine: Fine;
-  payment: Payment | null;
-  onPress: () => void;
-}) {
-  const statusMeta = FINE_STATUS_META[fine.status];
+/** Satu tagihan: gaya baris seperti daftar kelas di Matkul & Kelas (kode kelas di kiri). */
+function FineCard({ fine, onPress }: { fine: Fine; onPress: () => void }) {
+  const meta = FINE_STATUS_META[fine.status];
+  const perlu = ['pending', 'processing', 'failed', 'expired'].includes(fine.status);
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={`${fine.praktikum}, ${formatRupiah(fine.nominal)}, ${meta.label}`}
       onPress={onPress}
-      style={({ pressed }) => [styles.fineCard, pressed && styles.pressed]}>
-      <View style={styles.fineCardTop}>
-        <View style={styles.fineCardTitleBox}>
-          <Text style={styles.fineCardTitle} numberOfLines={1}>
-            {fine.praktikum || 'Praktikum'}
-          </Text>
-          <Text style={styles.fineCardSubtitle} numberOfLines={1}>
-            Kelas {fine.kelasLab || '-'} · Terlambat {fine.jumlahMenitTerlambat} menit
-          </Text>
-        </View>
-        <Badge label={statusMeta.label} tone={statusMeta.tone} />
-      </View>
-
-      <View style={styles.fineCardMiddle}>
-        <MoneyText
-          value={fine.nominal}
-          strikethrough={fine.status === 'cancelled'}
-        />
-        <View style={styles.fineCardActionHint}>
-          <Text style={styles.fineCardActionText}>Detail</Text>
-          <Ionicons name="chevron-forward" size={16} color={Palette.textSecondary} />
-        </View>
-      </View>
-
-      <View style={styles.fineCardFooter}>
-        <Text style={styles.fineCardMeta} numberOfLines={1}>
-          Terbit: {formatWaktuSingkat(fine.createdAt)}
+      style={({ pressed }) => [styles.fineCard, perlu && styles.fineCardPerlu, pressed && styles.ditekan]}>
+      <Text style={styles.fineKode}>{fine.kelasLab || '–'}</Text>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={styles.fineJudul} numberOfLines={1}>
+          {fine.praktikum || 'Praktikum'}
         </Text>
-        {payment ? (
-          <Text style={styles.fineCardMeta} numberOfLines={1}>
-            {labelMetode(payment.paymentType)}
-            {payment.settledAt ? ` · Lunas ${formatWaktuSingkat(payment.settledAt)}` : ''}
-          </Text>
-        ) : null}
+        <Text style={styles.fineSub} numberOfLines={1}>
+          {formatWaktuSingkat(fine.createdAt)} · terlambat {fine.jumlahMenitTerlambat} menit
+        </Text>
+      </View>
+      <View style={{ alignItems: 'flex-end', gap: 2 }}>
+        <Text style={[styles.fineNominal, fine.status === 'cancelled' && styles.coret]}>{formatRupiah(fine.nominal)}</Text>
+        <Text style={[styles.fineStatus, { color: meta.warna }]}>{meta.label}</Text>
       </View>
     </Pressable>
   );
@@ -408,159 +371,77 @@ function FineCard({
 
 const styles = StyleSheet.create({
   pressed: { opacity: 0.76 },
-  loadingCard: {
+  ditekan: { transform: [{ scale: 0.98 }] },
+  loadingCard: { alignItems: 'center', gap: 10, paddingVertical: 28 },
+  loadingText: { color: Palette.textSecondary, fontSize: 13 },
+  denda: {
+    alignItems: 'flex-end',
+    backgroundColor: Palette.lilac,
+    borderColor: 'rgba(255, 255, 255, 0.95)',
+    borderRadius: 28,
+    borderWidth: 1,
+    boxShadow: shadow,
+    flexDirection: 'row',
+    gap: 2,
+    paddingBottom: 16,
+    paddingLeft: 18,
+    paddingRight: 8,
+    paddingTop: 16,
+  },
+  dendaTeks: { alignItems: 'flex-start', flex: 1, gap: 7 },
+  dendaLabel: { color: Palette.textSecondary, fontSize: 12, fontWeight: '600' },
+  dendaAngka: { color: Palette.text, fontSize: 28, fontWeight: '800', letterSpacing: -0.5 },
+  dendaKet: { color: Palette.textSecondary, fontSize: 11 },
+  dendaArt: { marginRight: -4 },
+  pilBaris: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
+  kotakBaris: { flexDirection: 'row', gap: 8 },
+  kotak: {
     alignItems: 'center',
-    gap: 10,
-    paddingVertical: 28,
-  },
-  loadingText: {
-    color: Palette.textSecondary,
-    fontSize: 13,
-  },
-  summaryCard: {
     backgroundColor: '#F7F6FB',
     borderColor: Palette.border,
-    gap: 6,
+    borderRadius: 18,
+    borderWidth: 1,
+    flex: 1,
+    gap: 2,
+    paddingHorizontal: 4,
+    paddingVertical: 14,
   },
-  summaryEyebrow: {
-    color: Palette.textMuted,
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
-  },
-  summaryLabel: {
-    color: Palette.textSecondary,
-    fontSize: 13,
-  },
-  summaryStatsRow: {
+  kotakTerpilih: { backgroundColor: Palette.ink, borderColor: Palette.ink },
+  kotakAngka: { fontSize: 24, fontWeight: '700' },
+  kotakLabel: { color: Palette.textSecondary, fontSize: 11, fontWeight: '600' },
+  countLabel: { color: Palette.textMuted, fontSize: 12 },
+  cardList: { gap: Spacing.two },
+  fineCard: {
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#F7F6FB',
     borderColor: Palette.border,
     borderRadius: 18,
     borderWidth: 1,
     flexDirection: 'row',
-    marginTop: 10,
+    gap: 12,
+    paddingHorizontal: 14,
     paddingVertical: 12,
   },
-  summaryStatBox: {
-    alignItems: 'center',
-    flex: 1,
-    gap: 2,
-  },
-  summaryStatValue: {
-    color: Palette.text,
-    fontSize: 17,
-    fontWeight: '700',
-  },
-  summaryStatLabel: {
-    color: Palette.textMuted,
-    fontSize: 11,
-    fontWeight: '500',
-  },
-  summaryDivider: {
-    backgroundColor: Palette.border,
-    height: 26,
-    width: 1,
-  },
-  filterRow: {
-    gap: 8,
-    paddingVertical: 2,
-  },
-  countLabel: {
-    color: Palette.textMuted,
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  cardList: {
-    gap: Spacing.two,
-  },
-  fineCard: {
-    backgroundColor: '#F7F6FB',
-    borderColor: Palette.border,
-    borderRadius: 22,
+  fineCardPerlu: { backgroundColor: '#FFFFFF', borderColor: Palette.ink, borderWidth: 1.5 },
+  fineKode: { color: Palette.text, fontSize: 14, fontWeight: '800', textAlign: 'center', width: 30 },
+  fineJudul: { color: Palette.text, fontSize: 14, fontWeight: '700' },
+  fineSub: { color: Palette.textSecondary, fontSize: 11.5 },
+  fineNominal: { color: Palette.text, fontSize: 14, fontWeight: '700' },
+  coret: { color: Palette.textMuted, textDecorationLine: 'line-through' },
+  fineStatus: { fontSize: 11.5, fontWeight: '700' },
+  trx: {
+    backgroundColor: 'rgba(255, 255, 255, 0.75)',
+    borderColor: 'rgba(255, 255, 255, 0.95)',
+    borderRadius: 24,
     borderWidth: 1,
-    gap: 10,
-    padding: 16,
+    boxShadow: shadow,
+    paddingHorizontal: 16,
+    paddingVertical: 4,
   },
-  fineCardTop: {
-    alignItems: 'flex-start',
-    flexDirection: 'row',
-    gap: 10,
-    justifyContent: 'space-between',
-  },
-  fineCardTitleBox: {
-    flex: 1,
-    gap: 2,
-  },
-  fineCardTitle: {
-    color: Palette.text,
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  fineCardSubtitle: {
-    color: Palette.textSecondary,
-    fontSize: 12,
-  },
-  fineCardMiddle: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  fineCardActionHint: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: 2,
-  },
-  fineCardActionText: {
-    color: Palette.textSecondary,
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  fineCardFooter: {
-    borderTopColor: Palette.border,
-    borderTopWidth: 1,
-    gap: 2,
-    paddingTop: 8,
-  },
-  fineCardMeta: {
-    color: Palette.textMuted,
-    fontSize: 11,
-  },
-  paymentCard: {
-    backgroundColor: '#F7F6FB',
-    borderColor: Palette.border,
-    borderRadius: 20,
-    borderWidth: 1,
-    gap: 6,
-    padding: 14,
-  },
-  paymentHeader: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: 8,
-    justifyContent: 'space-between',
-  },
-  paymentTitle: {
-    color: Palette.text,
-    flex: 1,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  paymentOrderId: {
-    color: Palette.textMuted,
-    fontSize: 11,
-  },
-  paymentFooter: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: 8,
-    justifyContent: 'space-between',
-    marginTop: 2,
-  },
-  paymentTime: {
-    color: Palette.textSecondary,
-    flex: 1,
-    fontSize: 12,
-  },
+  trxBaris: { alignItems: 'center', flexDirection: 'row', gap: 10, paddingVertical: 12 },
+  trxGaris: { borderTopColor: Palette.border, borderTopWidth: 1 },
+  trxJudul: { color: Palette.text, fontSize: 14, fontWeight: '700' },
+  trxSub: { color: Palette.textMuted, fontSize: 11 },
+  trxNominal: { fontSize: 13.5, fontWeight: '700' },
+  trxStatus: { fontSize: 11, fontWeight: '600' },
 });
