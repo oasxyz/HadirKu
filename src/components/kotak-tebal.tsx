@@ -1,6 +1,6 @@
 // Label status (PIC B — Annis, 30 Nov 2026): satu gaya untuk semua status & label kecil di aplikasi —
 // status sesi, status kehadiran, kategori izin, status pengajuan, dan Badge umum.
-// Gaya ubin tebal kecil: latar lembut, teks senada, garis tepi, bibir bawah 2px. Kotak filter angka
+// Gaya label: latar berwarna penuh, teks putih, datar tanpa bibir. Kotak filter angka
 // yang bisa ditekan memakai KOTAK_FILTER_TEBAL di bawah (kotak lebih besar, bergaris, tanpa bibir).
 // Warna mengikuti palet tim (magenta, lilac, lavender, hitam, abu, putih).
 import { StyleSheet, Text, View } from 'react-native';
@@ -9,15 +9,17 @@ import { Palette } from '@/constants/theme';
 
 export type NadaKotak = 'abu' | 'magenta' | 'magentaPekat' | 'lilac' | 'lavender' | 'hitam' | 'putih';
 
-// Ubin tebal: latar lembut + teks senada + garis tepi + bibir bawah 2px (keputusan 30 Nov 2026).
-const GAYA: Record<NadaKotak, { latar: string; teks: string; tepi: string; bibir: string }> = {
-  abu: { latar: '#F3EFF8', teks: Palette.textSecondary, tepi: '#E2DAEC', bibir: '#E2DAEC' },
-  magenta: { latar: '#FDE8FA', teks: '#A8129A', tepi: '#F4BDEC', bibir: '#F4BDEC' },
-  magentaPekat: { latar: Palette.primary, teks: '#FFFFFF', tepi: Palette.primary, bibir: '#A8129A' },
-  lilac: { latar: '#FBE4F6', teks: '#8E1180', tepi: '#EFB9E6', bibir: '#EFB9E6' },
-  lavender: { latar: '#EEE8F6', teks: '#4A3A6B', tepi: '#D9CEE8', bibir: '#D9CEE8' },
-  hitam: { latar: Palette.ink, teks: '#FFFFFF', tepi: Palette.ink, bibir: '#000000' },
-  putih: { latar: '#FFFFFF', teks: Palette.text, tepi: '#E2DAEC', bibir: '#E2DAEC' },
+// Label berwarna penuh + teks putih, datar tanpa bibir supaya tidak terlihat seperti tombol
+// (keputusan 1 Des 2026). Nada lilac/lavender/abu/magenta dibuat lebih tua dari latar lama agar
+// teks putih tetap terbaca. Hanya nada putih yang tetap berlatar putih dengan teks gelap.
+const GAYA: Record<NadaKotak, { latar: string; teks: string; tepi: string }> = {
+  abu: { latar: '#9A93AA', teks: '#FFFFFF', tepi: '#9A93AA' },
+  magenta: { latar: '#D46BC8', teks: '#FFFFFF', tepi: '#D46BC8' },
+  magentaPekat: { latar: Palette.primary, teks: '#FFFFFF', tepi: Palette.primary },
+  lilac: { latar: '#C44DB5', teks: '#FFFFFF', tepi: '#C44DB5' },
+  lavender: { latar: '#7E6AAE', teks: '#FFFFFF', tepi: '#7E6AAE' },
+  hitam: { latar: Palette.ink, teks: '#FFFFFF', tepi: Palette.ink },
+  putih: { latar: '#FFFFFF', teks: Palette.text, tepi: '#E2DAEC' },
 };
 
 export function KotakTebal({
@@ -36,7 +38,7 @@ export function KotakTebal({
       style={[
         styles.kotak,
         kecil && styles.kotakKecil,
-        { backgroundColor: g.latar, borderColor: g.tepi, boxShadow: `0 2px 0 ${g.bibir}` },
+        { backgroundColor: g.latar, borderColor: g.tepi },
       ]}>
       <Text style={[styles.teks, kecil && styles.teksKecil, { color: g.teks }]} numberOfLines={1}>
         {label}
@@ -50,7 +52,6 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     borderRadius: 9,
     borderWidth: 1.5,
-    marginBottom: 2,
     paddingHorizontal: 10,
     paddingVertical: 4,
   },
