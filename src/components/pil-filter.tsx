@@ -59,7 +59,7 @@ const styles = StyleSheet.create({
     gap: 2,
     padding: 3,
   },
-  gulir: { gap: 2 },
+  gulir: { flexGrow: 1, gap: 2 },
   item: {
     alignItems: 'center',
     borderRadius: 999,
@@ -67,7 +67,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
     paddingVertical: 9,
   },
-  itemGulir: { flex: 0, paddingHorizontal: 16 },
+  // Mulai dari lebar teks lalu melebar rata bila masih ada sisa ruang (tanpa ruang kosong di kanan).
+  itemGulir: { flexBasis: 'auto', flexGrow: 1, flexShrink: 0, paddingHorizontal: 14 },
   itemAktif: {
     backgroundColor: '#FFFFFF',
     boxShadow: '0 2px 6px rgba(60, 40, 90, 0.12)',

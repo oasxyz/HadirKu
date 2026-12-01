@@ -81,7 +81,7 @@ export function PilihSegmen<T extends string>({
   if (gulir) {
     return (
       <View style={styles.segmen} accessibilityRole="tablist">
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 3 }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.segmenGulir}>
           {isi}
         </ScrollView>
       </View>
@@ -415,7 +415,10 @@ const styles = StyleSheet.create({
     padding: 4,
   },
   segmenItem: { alignItems: 'center', borderRadius: 999, flex: 1, justifyContent: 'center', minHeight: 42, paddingHorizontal: 2 },
-  segmenItemGulir: { flex: 0, paddingHorizontal: 16 },
+  // Item segmen gulir: mulai dari lebar teks lalu ikut melebar rata bila masih ada sisa ruang,
+  // jadi tidak ada ruang kosong besar di kanan saat semua lab muat di layar.
+  segmenGulir: { flexGrow: 1, gap: 3 },
+  segmenItemGulir: { flexBasis: 'auto', flexGrow: 1, flexShrink: 0, paddingHorizontal: 14 },
   segmenAktif: { backgroundColor: Palette.ink },
   segmenTeks: { color: Palette.textSecondary, fontSize: 13, fontWeight: '700' },
   segmenTeksAktif: { color: '#FFFFFF' },
