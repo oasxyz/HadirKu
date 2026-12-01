@@ -146,7 +146,10 @@ export function PemeriksaanIzin() {
     }
     return true;
   };
-  const filteredRequests = assistantRequests.filter((req) => cocokFilter(req, filter));
+  // Terbaru di atas: urut waktu pengajuan (createdAt) menurun, lalu dikelompokkan per tanggal.
+  const filteredRequests = assistantRequests
+    .filter((req) => cocokFilter(req, filter))
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   // Jumlah pengajuan di tiap pilihan filter (angka hitam di segmen, sama dengan Riwayat Pengajuan).
   const jumlahFilter = (f: FilterWaktu) => assistantRequests.filter((req) => cocokFilter(req, f)).length;
 
@@ -166,11 +169,8 @@ export function PemeriksaanIzin() {
     return { date, reqs, menungguCount, rawDate: reqs[0].createdAt };
   });
 
-  groupEntries.sort((a, b) => {
-    if (a.menungguCount > 0 && b.menungguCount === 0) return -1;
-    if (a.menungguCount === 0 && b.menungguCount > 0) return 1;
-    return b.rawDate.localeCompare(a.rawDate);
-  });
+  // Kelompok tanggal terbaru di atas (rawDate = pengajuan terbaru di kelompok itu).
+  groupEntries.sort((a, b) => new Date(b.rawDate).getTime() - new Date(a.rawDate).getTime());
 
   async function handleConfirm() {
     // SRS 3.1 In-Flight Submission Lock: ref berubah seketika, sedangkan state baru
