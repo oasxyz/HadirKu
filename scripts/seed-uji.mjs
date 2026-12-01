@@ -11,7 +11,11 @@
 //
 // Pakai:
 //   node scripts/seed-uji.mjs --asisten <email-asisten> --praktikan <email-praktikan>
-//   node scripts/seed-uji.mjs --hapus          (hapus semua data uji)
+//   node scripts/seed-uji.mjs --hapus          (hapus semua data uji, termasuk data massal)
+//   node scripts/seed-uji.mjs --massal         (data dummy massal SRS Sprint 4: 200 praktikan,
+//                                               20 asprak, 4 aslab, 30 sesi, denda & pembayaran)
+//   node scripts/seed-uji.mjs --hapus-massal   (hapus hanya data massal)
+//      Jumlah bisa ditambah: --praktikan-massal 300 --asprak-massal 25 --aslab-massal 5 --sesi-massal 45
 //   node scripts/seed-uji.mjs --hapus --praktikan <email-praktikan>
 //      (juga hapus sisa testing akun praktikan: pengajuan pindah kelas, notifikasi dari
 //       aksi testing, dan kembalikan kelasnya ke kelas uji)
@@ -22,6 +26,8 @@
 import { applicationDefault, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
+
+import { hapusMassal, isiMassal } from './seed-massal.mjs';
 
 const AWALAN = 'uji-';
 // Kelas uji: praktikan utama dan teman uji ada di kelas ini, jadi Tambah Sesi kelas D1
@@ -40,6 +46,7 @@ const KOLEKSI = [
   'fines',
   'payments',
   'bulkImports',
+  'classes',
 ];
 
 // Sprint 4 (SRS4-06): nominal denda default per keterlambatan.
@@ -395,7 +402,11 @@ async function isiData(emailAsisten, emailPraktikan) {
 }
 
 try {
-  if (process.argv.includes('--hapus')) {
+  if (process.argv.includes('--hapus-massal')) {
+    await hapusMassal(db);
+  } else if (process.argv.includes('--massal')) {
+    await isiMassal(db);
+  } else if (process.argv.includes('--hapus')) {
     await hapusSemua();
     const emailPraktikan = ambilArg('praktikan');
     if (emailPraktikan) await hapusSisaPraktikan(emailPraktikan);

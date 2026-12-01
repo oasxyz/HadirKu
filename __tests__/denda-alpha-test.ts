@@ -40,9 +40,9 @@ describe('sesiBolehDendaAlpha', () => {
 });
 
 describe('pembatalan denda', () => {
-  it('bisa dibatalkan selama belum lunas atau sudah dibatalkan', () => {
+  it('bisa dibatalkan selama belum lunas, kecuali sedang dibayar (processing)', () => {
     expect(dendaBisaDibatalkan('pending')).toBe(true);
-    expect(dendaBisaDibatalkan('processing')).toBe(true);
+    expect(dendaBisaDibatalkan('processing')).toBe(false);
     expect(dendaBisaDibatalkan('expired')).toBe(true);
     expect(dendaBisaDibatalkan('paid')).toBe(false);
     expect(dendaBisaDibatalkan('cancelled')).toBe(false);

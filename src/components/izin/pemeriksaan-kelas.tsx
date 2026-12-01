@@ -1,9 +1,10 @@
 // Asisten: memeriksa pengajuan pindah kelas dari praktikan yang dipegangnya.
 // Ditampilkan di tab Izin (segmen "Pindah kelas"), gaya kartunya sama dengan pemeriksaan izin.
 import { useRef, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { IlustrasiKosong } from '@/components/ilustrasi';
+import { PopupKonfirmasi } from '@/components/matkul/popup-konfirmasi';
 import { PelacakPengajuan } from '@/components/pelacak-pengajuan';
 import { useToast } from '@/components/toast';
 import { Avatar, Badge, type BadgeTone } from '@/components/ui';
@@ -18,7 +19,7 @@ export function PemeriksaanKelas() {
   const { daftar, loading, error, putuskan } = usePengajuanKelasMasuk();
   const { tampilkanToast } = useToast();
   const [keputusan, setKeputusan] = useState<Keputusan>(null);
-  const [memproses, setMemproses] = useState(false);
+  const [, setMemproses] = useState(false);
   const kunciRef = useRef(false);
 
   if (loading) {
@@ -83,32 +84,26 @@ export function PemeriksaanKelas() {
         <KartuPengajuan key={p.id} pengajuan={p} />
       ))}
 
-      <Modal visible={!!keputusan} transparent animationType="fade" onRequestClose={() => setKeputusan(null)}>
-        <View style={styles.overlay}>
-          <View style={styles.modal}>
-            <Text style={styles.modalJudul}>
-              {keputusan?.aksi === 'diterima' ? 'Terima pindah kelas?' : 'Tolak pindah kelas?'}
-            </Text>
-            <Text style={styles.modalPesan}>
-              {keputusan?.aksi === 'diterima'
-                ? `${keputusan.pengajuan.nama} akan pindah ke kelas ${keputusan.pengajuan.kelasBaru}. Sesi yang sudah dibuat tidak berubah.`
-                : 'Kelas praktikan tetap seperti sekarang.'}
-            </Text>
-            <View style={styles.aksi}>
-              <Pressable onPress={() => setKeputusan(null)} disabled={memproses} style={styles.batal}>
-                <Text style={styles.batalTeks}>Batal</Text>
-              </Pressable>
-              <Pressable onPress={konfirmasi} disabled={memproses} style={styles.ya}>
-                {memproses ? (
-                  <ActivityIndicator color="#FFFFFF" />
-                ) : (
-                  <Text style={styles.yaTeks}>{keputusan?.aksi === 'diterima' ? 'Terima' : 'Tolak'}</Text>
-                )}
-              </Pressable>
-            </View>
-          </View>
-        </View>
-      </Modal>
+      {/* Konfirmasi pindah kelas: praktikan melompat ke kelas baru, atau surat ditolak. */}
+      <PopupKonfirmasi
+        terbuka={!!keputusan}
+        jenis={keputusan?.aksi === 'diterima' ? 'pindah' : 'tolak'}
+        asal={keputusan?.pengajuan.kelasLama || '–'}
+        tujuan={keputusan?.pengajuan.kelasBaru ?? '?'}
+        judul={keputusan?.aksi === 'diterima' ? 'Terima pindah kelas?' : 'Tolak pindah kelas?'}
+        pesan={
+          keputusan?.aksi === 'diterima'
+            ? `${keputusan.pengajuan.nama} akan pindah ke kelas ${keputusan.pengajuan.kelasBaru}. Sesi yang sudah dibuat tidak berubah.`
+            : 'Kelas praktikan tetap seperti sekarang.'
+        }
+        labelYa={keputusan?.aksi === 'diterima' ? 'Terima pindah' : 'Tolak pindah'}
+        onYa={() => {
+          // Tutup pop up dulu; konfirmasi memakai keputusan dari render ini.
+          setKeputusan(null);
+          void konfirmasi();
+        }}
+        onBatal={() => setKeputusan(null)}
+      />
     </View>
   );
 }

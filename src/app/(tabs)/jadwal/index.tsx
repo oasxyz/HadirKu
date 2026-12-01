@@ -1,12 +1,15 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, type Href } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ExpandableCalendar } from '@/components/expandable-calendar';
 import { PilihSegmen } from '@/components/kelola/bagian-kelola';
 import { IlustrasiKosong, IlustrasiLaptop, IlustrasiMenunggu } from '@/components/ilustrasi';
 import { KartuKosong } from '@/components/kartu-kosong';
+import { KotakTebal } from '@/components/kotak-tebal';
+import { StatusBadge } from '@/components/status-badge';
+import { useTur, type IdTargetTur } from '@/components/tur/tur-context';
 import {
   Avatar,
   GlassCard,
@@ -23,14 +26,9 @@ import { useSessions } from '@/hooks/use-sessions';
 import type { Attendance, Session } from '@/types';
 import { isAslabLike, isStafLab } from '@/types';
 import { kelasDiampu, sesiMilik } from '@/utils/kelas-praktikum';
+import { peranTur, sudahLihatTur } from '@/utils/tur';
 
 const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-
-const STATUS_TEXT = {
-  belum_dibuka: 'Belum dibuka',
-  dibuka: 'Sedang dibuka',
-  ditutup: 'Sudah ditutup',
-} as const;
 
 function toIso(date: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0');
@@ -75,6 +73,17 @@ export default function BerandaJadwalScreen() {
   );
   const daySessions = sortedSessions.filter((session) => session.tanggal === selectedDate);
 
+  // Tur Beranda: muncul sekali per akun & peran setelah pertama kali masuk (bisa diulang dari Profil).
+  const tur = useTur();
+  const mulaiTur = tur?.mulai;
+  const peran = !loading && !error ? peranTur(currentUser?.role) : null;
+  useEffect(() => {
+    if (!peran || !uid || !mulaiTur || sudahLihatTur(uid, peran)) return;
+    const t = setTimeout(() => mulaiTur(peran), 700);
+    return () => clearTimeout(t);
+  }, [peran, uid, mulaiTur]);
+  const target = (id: IdTargetTur) => tur?.daftarTarget(id);
+
   if (loading) {
     return (
       <Screen>
@@ -102,7 +111,7 @@ export default function BerandaJadwalScreen() {
   }
 
   return (
-    <Screen>
+    <Screen scrollRef={tur?.gulirRef} onScroll={tur?.onGulir}>
       <View style={styles.topRow}>
         <View style={styles.greeting}>
           <Text style={styles.hello}>Halo,</Text>
@@ -113,10 +122,9 @@ export default function BerandaJadwalScreen() {
 
         <View style={styles.headerActions}>
           {isAsisten ? (
-            <RoundButton
-              icon="add"
-              onPress={() => router.push('/jadwal/form' as any)}
-            />
+            <View ref={target('tambah')} collapsable={false}>
+              <RoundButton icon="add" onPress={() => router.push('/jadwal/form' as Href)} />
+            </View>
           ) : null}
           <Pressable onPress={() => router.push('/profil' as Href)}>
             <Avatar nama={currentUser?.nama ?? '?'} size={48} />
@@ -125,6 +133,7 @@ export default function BerandaJadwalScreen() {
       </View>
 
       {isAslab ? (
+        <View ref={target('segmen')} collapsable={false}>
         <PilihSegmen
           opsi={[
             { value: 'saya', label: 'Sesi saya' },
@@ -133,8 +142,10 @@ export default function BerandaJadwalScreen() {
           nilai={lingkup}
           onPilih={setLingkup}
         />
+        </View>
       ) : null}
 
+      <View ref={target('sesi')} collapsable={false} style={styles.targetTur}>
       <SectionTitle title="Sesi Terdekat" />
       {featured ? (
         <FeaturedCard session={featured} attendances={attendances} />
@@ -154,14 +165,18 @@ export default function BerandaJadwalScreen() {
           }
         />
       )}
+      </View>
 
-      <SectionTitle title="Jadwal Praktikum" />
-      <ExpandableCalendar
-        selectedDate={selectedDate}
-        onSelectDate={setSelectedDate}
-        markedDates={sessionDates}
-      />
+      <View ref={target('kalender')} collapsable={false} style={styles.targetTur}>
+        <SectionTitle title="Jadwal Praktikum" />
+        <ExpandableCalendar
+          selectedDate={selectedDate}
+          onSelectDate={setSelectedDate}
+          markedDates={sessionDates}
+        />
+      </View>
 
+      <View ref={target('timeline')} collapsable={false} style={styles.targetTur}>
       <SectionTitle title="Timeline" />
       {daySessions.length === 0 ? (
         <KartuKosong
@@ -215,13 +230,9 @@ export default function BerandaJadwalScreen() {
                     </Text>
                   </View>
                   {isAktif ? (
-                    <View style={styles.liveTag}>
-                      <Text style={styles.liveTagText}>Dibuka</Text>
-                    </View>
+                    <KotakTebal label="Dibuka" nada="magenta" kecil />
                   ) : isLewat ? (
-                    <View style={styles.pastTag}>
-                      <Text style={styles.liveTagText}>Selesai</Text>
-                    </View>
+                    <KotakTebal label="Selesai" nada="abu" kecil />
                   ) : (
                     <Ionicons name="chevron-forward" size={16} color={Palette.textMuted} />
                   )}
@@ -231,6 +242,7 @@ export default function BerandaJadwalScreen() {
           })}
         </View>
       )}
+      </View>
     </Screen>
   );
 }
@@ -247,17 +259,10 @@ function FeaturedCard({
   const ratio = total === 0 ? 0 : hadir / total;
   const tanggal = fromIso(session.tanggal);
 
-  const isDibuka = session.status === 'dibuka';
-  const isDitutup = session.status === 'ditutup';
-  // Kotak status berteks putih: magenta (dibuka), hitam (ditutup), abu-abu (belum dibuka).
-  const statusBg = isDibuka ? Palette.primary : isDitutup ? Palette.ink : Palette.textMuted;
-
   return (
     <GlassCard style={[styles.featured, styles.featuredGradien]}>
       <View style={styles.featuredText}>
-        <View style={[styles.statusBox, { backgroundColor: statusBg }]}>
-          <Text style={styles.statusText}>{STATUS_TEXT[session.status]}</Text>
-        </View>
+        <StatusBadge status={session.status} />
         <Text style={styles.featuredTitle}>{session.praktikum}</Text>
         <Text style={styles.featuredMeta}>
           {session.kelasLab} · {tanggal.getDate()} {BULAN[tanggal.getMonth()]}
@@ -283,6 +288,10 @@ function FeaturedCard({
 }
 
 const styles = StyleSheet.create({
+  // Pembungkus bagian yang disorot tur; gap disamakan dengan jarak antarbagian Screen.
+  targetTur: {
+    gap: 18,
+  },
   pressed: {
     opacity: 0.7,
   },
@@ -338,16 +347,6 @@ const styles = StyleSheet.create({
     experimental_backgroundImage:
       'linear-gradient(135deg, rgba(255, 255, 255, 0.88) 0%, rgba(244, 207, 239, 0.8) 100%)',
   } as object,
-  statusBox: {
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-  },
-  statusText: {
-    color: '#FFFFFF',
-    fontSize: 11,
-    fontWeight: '700',
-  },
   featuredTitle: {
     color: Palette.text,
     fontSize: 21,
@@ -496,22 +495,5 @@ const styles = StyleSheet.create({
   timelineSub: {
     color: Palette.textMuted,
     fontSize: 11,
-  },
-  liveTag: {
-    backgroundColor: Palette.primary,
-    borderRadius: 8,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-  },
-  liveTagText: {
-    color: '#FFFFFF',
-    fontSize: 10,
-    fontWeight: '700',
-  },
-  pastTag: {
-    backgroundColor: Palette.textMuted,
-    borderRadius: 8,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
   },
 });

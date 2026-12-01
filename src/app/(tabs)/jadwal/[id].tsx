@@ -1,11 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { useState } from 'react';
-import { Linking, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AttendanceAction } from '@/components/attendance-action';
 import { ChipInfo } from '@/components/chip-info';
+import { StatusBadge } from '@/components/status-badge';
 import { LocationCheckCard } from '@/components/location-check-card';
+import { PopupKonfirmasi } from '@/components/matkul/popup-konfirmasi';
 import SessionControls from '@/components/session-controls';
 import {
   IlustrasiDitutup,
@@ -36,20 +38,7 @@ import { usePraktikanList } from '@/hooks/use-users';
 import { formatRentangJam, formatTanggalSingkat } from '@/utils/format';
 import { Logger } from '@/utils/logger';
 import { sesiSudahBerakhir } from '@/utils/sesi';
-import type { Session } from '@/types';
-import { isStafLab } from '@/types';
-
-// Kotak status berteks putih, warnanya sama dengan kartu Sesi Terdekat di Beranda.
-const LABEL_STATUS: Record<Session['status'], string> = {
-  belum_dibuka: 'Belum dibuka',
-  dibuka: 'Sedang dibuka',
-  ditutup: 'Sudah ditutup',
-};
-const WARNA_STATUS: Record<Session['status'], string> = {
-  belum_dibuka: Palette.textMuted,
-  dibuka: Palette.primary,
-  ditutup: Palette.ink,
-};
+import { isAslabLike, isStafLab } from '@/types';
 
 export default function SesiDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -59,7 +48,7 @@ export default function SesiDetailScreen() {
   const { leaveRequests } = useLeaveRequests();
 
   const [showDeleteModal, setShowDeleteModal] = useState(false);
-  const [deleting, setDeleting] = useState(false);
+  const [, setDeleting] = useState(false);
   const { tampilkanToast } = useToast();
 
   const session = sessions.find((item) => item.id === id);
@@ -156,9 +145,7 @@ export default function SesiDetailScreen() {
           Kanan: ilustrasi duduk di bawah, tidak terdorong oleh panjang chip. */}
       <View style={styles.hero}>
         <View style={styles.heroText}>
-          <View style={[styles.statusBox, { backgroundColor: WARNA_STATUS[session.status] }]}>
-            <Text style={styles.statusText}>{LABEL_STATUS[session.status]}</Text>
-          </View>
+          <StatusBadge status={session.status} />
           <Text style={styles.heroTitle} numberOfLines={2}>
             {session.praktikum}
           </Text>
@@ -290,8 +277,11 @@ export default function SesiDetailScreen() {
         </GlassCard>
       ) : null}
 
-      {/* Tombol Hapus Sesi (Hanya Asisten) */}
-      {isAsisten ? (
+      {/* Tombol Hapus Sesi: hanya sesi yang belum dibuka, oleh pembuatnya atau aslab (sama dengan rules,
+          audit 30 Nov 2026). Sesi yang sudah berjalan menyimpan presensi & denda, jadi tidak dihapus. */}
+      {isAsisten &&
+      session.status === 'belum_dibuka' &&
+      (session.asistenId === currentUser?.id || isAslabLike(currentUser?.role)) ? (
         <Pressable
           onPress={() => setShowDeleteModal(true)}
           style={({ pressed }) => [styles.deleteBtn, pressed && { opacity: 0.7 }]}>
@@ -300,37 +290,19 @@ export default function SesiDetailScreen() {
         </Pressable>
       ) : null}
 
-      {/* Dialog Konfirmasi Hapus Sesi */}
-      <Modal
-        visible={showDeleteModal}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setShowDeleteModal(false)}>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>Hapus sesi ini?</Text>
-            <Text style={styles.modalDesc}>
-              Sesi {session.praktikum} akan dihapus secara permanen beserta data kehadiran yang terkait.
-            </Text>
-            <View style={styles.modalActions}>
-              <Pressable
-                onPress={() => setShowDeleteModal(false)}
-                disabled={deleting}
-                style={({ pressed }) => [styles.cancelBtn, pressed && { opacity: 0.7 }]}>
-                <Text style={styles.cancelBtnText}>Batal</Text>
-              </Pressable>
-              <Pressable
-                onPress={handleDelete}
-                disabled={deleting}
-                style={({ pressed }) => [styles.confirmDeleteBtn, pressed && { opacity: 0.7 }]}>
-                <Text style={styles.confirmDeleteBtnText}>
-                  {deleting ? 'Menghapus…' : 'Hapus'}
-                </Text>
-              </Pressable>
-            </View>
-          </View>
-        </View>
-      </Modal>
+      {/* Konfirmasi hapus sesi: pop up beranimasi (papan klip jatuh). */}
+      <PopupKonfirmasi
+        terbuka={showDeleteModal}
+        jenis="hapus"
+        judul="Hapus sesi ini?"
+        pesan={`Sesi ${session.praktikum} dihapus permanen. Peserta tidak lagi melihat jadwal ini.`}
+        labelYa="Hapus sesi"
+        onYa={() => {
+          setShowDeleteModal(false);
+          void handleDelete();
+        }}
+        onBatal={() => setShowDeleteModal(false)}
+      />
     </Screen>
   );
 }
@@ -372,16 +344,6 @@ const styles = StyleSheet.create({
   },
   heroArt: {
     marginRight: -8,
-  },
-  statusBox: {
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-  },
-  statusText: {
-    color: '#FFFFFF',
-    fontSize: 11,
-    fontWeight: '700',
   },
   heroTitle: {
     color: Palette.text,

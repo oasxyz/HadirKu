@@ -7,6 +7,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 
 import { IlustrasiKosong, IlustrasiPapanKlip } from '@/components/ilustrasi';
 import { ChipInfo } from '@/components/chip-info';
+import { KOTAK_FILTER_TEBAL } from '@/components/kotak-tebal';
 import { StatusBadge } from '@/components/status-badge';
 import {
   LABEL_STATUS_KEHADIRAN,
@@ -338,7 +339,7 @@ function SummaryBox({
       style={({ pressed }) => [
         styles.summaryBox,
         selected && styles.summaryBoxSelected,
-        pressed && styles.pressed,
+        pressed && styles.summaryBoxDitekan,
       ]}>
       <Text style={[styles.summaryValue, { color: selected ? '#FFFFFF' : color }]}>{value}</Text>
       <Text style={[styles.summaryLabel, selected && styles.summaryLabelSelected]} numberOfLines={1}>
@@ -400,21 +401,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 8,
   },
-  summaryBox: {
-    alignItems: 'center',
-    backgroundColor: '#F7F6FB',
-    borderColor: Palette.border,
-    borderRadius: 18,
-    borderWidth: 1,
-    flex: 1,
-    gap: 2,
-    paddingHorizontal: 4,
-    paddingVertical: 14,
-  },
-  summaryBoxSelected: {
-    backgroundColor: Palette.ink,
-    borderColor: Palette.ink,
-  },
+  summaryBox: KOTAK_FILTER_TEBAL.kotak,
+  summaryBoxSelected: KOTAK_FILTER_TEBAL.terpilih,
+  summaryBoxDitekan: KOTAK_FILTER_TEBAL.ditekan,
   summaryLabelSelected: {
     color: '#FFFFFF',
   },
@@ -432,15 +421,8 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
   },
-  summaryValue: {
-    fontSize: 24,
-    fontWeight: '700',
-  },
-  summaryLabel: {
-    color: Palette.textSecondary,
-    fontSize: 11,
-    fontWeight: '600',
-  },
+  summaryValue: KOTAK_FILTER_TEBAL.angka,
+  summaryLabel: KOTAK_FILTER_TEBAL.label,
   warningText: {
     color: Palette.textSecondary,
     fontSize: 12,

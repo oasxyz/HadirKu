@@ -3,11 +3,14 @@ import {
   doc,
   getFirestore,
   runTransaction,
+  serverTimestamp,
 } from '@react-native-firebase/firestore';
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Linking,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -19,6 +22,7 @@ import {
 import { ErrorBoundary } from '@/components/error-boundary';
 import { useToast } from '@/components/toast';
 import { IlustrasiDitutup } from '@/components/ilustrasi';
+import { TombolTebal } from '@/components/matkul/popup-konfirmasi';
 import { DeviceStatusCard, DigitBoxes, formatRupiah, Illustration } from '@/components/ui';
 import { Palette, Spacing } from '@/constants/theme';
 import { useCurrentUser } from '@/context/auth-context';
@@ -57,6 +61,8 @@ interface AttendanceActionProps {
   radiusMeter: number | null;
   labName?: string | null;
   locked: boolean;
+  /** Dari tombol Absen: buka kamera sekali secara otomatis begitu presensi tidak terkunci. */
+  bukaKameraOtomatis?: boolean;
   onSuccess?: (result: AttendanceSubmitResult) => void;
 }
 
@@ -89,6 +95,7 @@ export function AttendanceAction({
   radiusMeter,
   labName,
   locked,
+  bukaKameraOtomatis = false,
   onSuccess,
 }: AttendanceActionProps) {
   const currentUser = useCurrentUser();
@@ -96,6 +103,8 @@ export function AttendanceAction({
   const [kode, setKode] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [scannerError, setScannerError] = useState<string | null>(null);
+  // Presensi ditolak rules (kode, sesi lewat batas, atau jam HP tidak cocok dengan jam server).
+  const [ditolak, setDitolak] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [showManual, setShowManual] = useState(false);
   const [cameraActive, setCameraActive] = useState(false);
@@ -270,11 +279,15 @@ export function AttendanceAction({
           const attendancePayload: Record<string, unknown> = {
             sessionId,
             userId: currentUserId,
-            waktuPresensi,
+            // Audit 30 Nov 2026: jam presensi memakai jam server; rules menghitung ulang telat/tidaknya
+            // dan menolak bila hasil HP (denda ada/tidak) tidak cocok dengan jam server.
+            waktuPresensi: serverTimestamp(),
             kode: trimmed,
             metode,
             menitTerlambat: keterlambatan.menitTerlambat,
             fineId: keterlambatan.terlambat ? fId : null,
+            // SRS Sprint 4 Bab 2 poin 10: salinan info sesi untuk riwayat.
+            sessionSnapshot,
           };
           if (jarakMeter !== null) attendancePayload.jarakMeter = jarakMeter;
           if (radiusMeter !== null) attendancePayload.radiusSaatPresensi = radiusMeter;
@@ -296,6 +309,7 @@ export function AttendanceAction({
               midtransOrderId: null,
               snapToken: null,
               snapRedirectUrl: null,
+              sessionSnapshot,
             };
             tx.set(fineRef, finePayload);
           }
@@ -355,16 +369,22 @@ export function AttendanceAction({
         const code = getErrorCode(err);
         const msg = getErrorMessage(err);
 
+        const ditolakRules = code === 'firestore/permission-denied' || code === 'permission-denied';
         const pesan =
           msg === 'ALREADY_ATTENDED'
             ? 'Anda sudah presensi di sesi ini'
             : msg === 'ALREADY_EXCUSED'
               ? 'Pengajuan izin Anda sudah diterima untuk sesi ini'
-              : code === 'firestore/permission-denied' || code === 'permission-denied'
-                ? 'Kode sesi tidak sesuai atau sesi sudah ditutup'
+              : ditolakRules
+                ? 'Presensi ditolak. Cek petunjuk di atas lalu coba lagi.'
                 : toUserErrorMessage(err);
         setError(pesan);
-        tampilkanToast(pesan, 'error', 'Presensi gagal');
+        if (ditolakRules) {
+          // Kartu petunjuk di atas menggantikan toast supaya penyebabnya bisa dibaca dengan tenang.
+          setDitolak(true);
+        } else {
+          tampilkanToast(pesan, 'error', 'Presensi gagal');
+        }
         Logger.error('FIRESTORE', 'AttendanceWrite', err, { sessionId });
         // Reset lock supaya user bisa coba lagi via tombol "Coba Lagi" / scan ulang.
         scanLockRef.current = false;
@@ -386,6 +406,16 @@ export function AttendanceAction({
       tampilkanToast,
     ],
   );
+
+  // Tombol Absen di tab bar: langsung buka kamera begitu lokasi memenuhi syarat (sekali saja).
+  // Kode yang dipindai tetap divalidasi: harus kode sesi ini, sesi sedang dibuka, praktikan
+  // peserta sesi, dan berada di radius lab (dicek lagi oleh Firestore rules).
+  const sudahBukaOtomatisRef = useRef(false);
+  useEffect(() => {
+    if (!bukaKameraOtomatis || locked || sudahBukaOtomatisRef.current) return;
+    sudahBukaOtomatisRef.current = true;
+    void openCameraScanner();
+  }, [bukaKameraOtomatis, locked, openCameraScanner]);
 
   const retryPermission = useCallback(async () => {
     setPermissionDenied(false);
@@ -419,7 +449,15 @@ export function AttendanceAction({
 
   const scanAgain = useCallback(() => {
     setScannerError(null);
+    setDitolak(false);
     scanLockRef.current = false;
+  }, []);
+
+  // Android: langsung ke pengaturan Tanggal & waktu; selain itu ke pengaturan aplikasi.
+  const bukaPengaturanWaktu = useCallback(() => {
+    const buka =
+      Platform.OS === 'android' ? Linking.sendIntent('android.settings.DATE_SETTINGS') : Linking.openSettings();
+    buka.catch(() => Linking.openSettings().catch(() => undefined));
   }, []);
 
   const switchToManual = useCallback(() => {
@@ -443,6 +481,27 @@ export function AttendanceAction({
   return (
     <ErrorBoundary fallbackTitle="Komponen Presensi Bermasalah">
       <View style={styles.container}>
+        {/* Presensi ditolak server (audit 30 Nov 2026): jelaskan tiga penyebab yang mungkin. */}
+        {ditolak ? (
+          <View style={styles.kartuDitolak}>
+            <Text style={styles.kartuDitolakJudul}>Presensi ditolak</Text>
+            <Text style={styles.kartuDitolakIsi}>Periksa tiga hal ini, lalu coba lagi:</Text>
+            {[
+              'Kode QR atau 6 digit yang kamu pakai milik sesi ini.',
+              'Sesi masih dibuka, belum lewat jam selesai + 15 menit.',
+              'Jam HP memakai waktu otomatis. Jam yang maju atau mundur membuat hitungan telat tidak cocok dengan server.',
+            ].map((teks, i) => (
+              <View key={teks} style={styles.kartuDitolakBaris}>
+                <Text style={styles.kartuDitolakNomor}>{i + 1}</Text>
+                <Text style={styles.kartuDitolakTeks}>{teks}</Text>
+              </View>
+            ))}
+            <View style={styles.kartuDitolakTombol}>
+              <TombolTebal label="Coba lagi" onPress={scanAgain} />
+              <TombolTebal label="Atur jam HP" varian="teks" onPress={bukaPengaturanWaktu} />
+            </View>
+          </View>
+        ) : null}
         {!showManual ? (
           <>
             {!cameraActive ? (
@@ -713,6 +772,30 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   scannerLoadingText: { color: '#FFFFFF', fontSize: 14, fontWeight: '600' },
+  kartuDitolak: {
+    backgroundColor: Palette.lavender,
+    borderRadius: 20,
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+  },
+  kartuDitolakJudul: { color: Palette.text, fontSize: 15, fontWeight: '700' },
+  kartuDitolakIsi: { color: Palette.text, fontSize: 12.5, lineHeight: 18 },
+  kartuDitolakBaris: { alignItems: 'flex-start', flexDirection: 'row', gap: 10 },
+  kartuDitolakNomor: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 999,
+    color: Palette.text,
+    fontSize: 11,
+    fontWeight: '700',
+    height: 20,
+    lineHeight: 20,
+    overflow: 'hidden',
+    textAlign: 'center',
+    width: 20,
+  },
+  kartuDitolakTeks: { color: Palette.text, flex: 1, fontSize: 12.5, lineHeight: 18 },
+  kartuDitolakTombol: { gap: 2, marginTop: 4 },
   scannerErrorCard: {
     position: 'absolute', bottom: 16, left: 16, right: 16,
     backgroundColor: '#FFFFFF', borderRadius: 16, padding: 16,

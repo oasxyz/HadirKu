@@ -1,14 +1,16 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, type Href } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Linking, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { IlustrasiSapaan } from '@/components/ilustrasi';
 import { KartuKelasPraktikan } from '@/components/kartu-kelas-praktikan';
+import { PopupKonfirmasi } from '@/components/matkul/popup-konfirmasi';
 import { BarisNotifikasi } from '@/components/notifikasi/baris-notifikasi';
 import { KartuKondisi } from '@/components/peta/kartu-kondisi';
 import { useToast } from '@/components/toast';
-import { Avatar, Badge, formatRupiah, GlassCard, Screen, SectionTitle, TopBar } from '@/components/ui';
+import { useTur } from '@/components/tur/tur-context';
+import { Avatar, formatRupiah, GlassCard, Screen, SectionTitle, TopBar } from '@/components/ui';
 import { Palette } from '@/constants/theme';
 import { useAuth } from '@/context/auth-context';
 import {
@@ -20,6 +22,7 @@ import {
 import { useFines } from '@/hooks/use-fines';
 import { tujuanNotifikasi } from '@/utils/tujuan-notifikasi';
 import { isAslabLike, isStafLab } from '@/types';
+import { peranTur } from '@/utils/tur';
 
 // SRS4-04: Profil hanya menampilkan 3 notifikasi terbaru; sisanya di halaman /notifikasi.
 const MAKS_NOTIF = 3;
@@ -66,6 +69,16 @@ export default function ProfilScreen() {
         ? 'Semua denda sudah lunas'
         : 'Belum ada tagihan denda';
   const nimDisplay = currentUser?.nim || 'Belum diisi';
+  const tur = useTur();
+  const peranSaya = peranTur(currentUser?.role);
+
+  // Ulangi tur Beranda: kembali ke Beranda dulu, lalu Hadi mulai memandu.
+  function ulangiTur() {
+    router.navigate('/jadwal' as Href);
+    setTimeout(() => {
+      if (peranSaya) tur?.mulai(peranSaya);
+    }, 450);
+  }
 
   async function handleLogout() {
     setShowLogoutConfirm(false);
@@ -90,10 +103,8 @@ export default function ProfilScreen() {
           <Avatar nama={displayName} size={96} />
         </View>
         <Text style={styles.name}>{displayName}</Text>
-        <Badge
-          label={roleLabel}
-          tone="outline"
-        />
+        {/* Peran sebagai teks biasa di bawah nama (bukan kotak), rata tengah. */}
+        <Text style={styles.peran}>{roleLabel}</Text>
       </View>
 
       {/* Data akun dalam satu kartu solid, dipisah garis tipis. */}
@@ -102,7 +113,7 @@ export default function ProfilScreen() {
           ['NIM', nimDisplay],
           ['Email Institusi', emailDisplay],
           ['Notifikasi', LABEL_STATUS_PUSH[push.status]],
-          ['Versi Aplikasi', '3.0.0 (Sprint 3)'],
+          ['Versi Aplikasi', '4.0.0 (Sprint 4)'],
         ].map(([judul, isi], i) => (
           <View key={judul} style={[styles.infoRow, i > 0 && styles.infoRowGaris]}>
             <Text style={styles.infoJudul}>{judul}</Text>
@@ -128,6 +139,23 @@ export default function ProfilScreen() {
             <Text style={styles.barisTagihanJudul}>Tagihan &amp; Pembayaran</Text>
             <Text style={styles.barisTagihanSub} numberOfLines={1}>
               {ringkasTagihan}
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={16} color={Palette.textMuted} />
+        </Pressable>
+      ) : null}
+
+      {/* Tur Beranda bersama Hadi bisa diputar ulang kapan saja (semua peran). */}
+      {peranSaya && tur ? (
+        <Pressable
+          onPress={ulangiTur}
+          accessibilityRole="button"
+          accessibilityLabel="Ulangi tur Beranda bersama Hadi"
+          style={({ pressed }) => [styles.barisTagihan, pressed && { transform: [{ scale: 0.98 }] }]}>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={styles.barisTagihanJudul}>Ulangi tur</Text>
+            <Text style={styles.barisTagihanSub} numberOfLines={1}>
+              Hadi temani kamu keliling Beranda lagi
             </Text>
           </View>
           <Ionicons name="chevron-forward" size={16} color={Palette.textMuted} />
@@ -221,33 +249,16 @@ export default function ProfilScreen() {
         <Text style={styles.logoutText}>Keluar</Text>
       </Pressable>
 
-      {/* Modal Dialog Konfirmasi Logout */}
-      <Modal
-        visible={showLogoutConfirm}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setShowLogoutConfirm(false)}>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>Keluar dari akun?</Text>
-            <Text style={styles.modalDesc}>
-              Anda harus masuk kembali menggunakan email dan kata sandi untuk mengakses jadwal praktikum.
-            </Text>
-            <View style={styles.modalActions}>
-              <Pressable
-                onPress={() => setShowLogoutConfirm(false)}
-                style={({ pressed }) => [styles.cancelBtn, pressed && { opacity: 0.7 }]}>
-                <Text style={styles.cancelBtnText}>Batal</Text>
-              </Pressable>
-              <Pressable
-                onPress={handleLogout}
-                style={({ pressed }) => [styles.confirmBtn, pressed && { opacity: 0.7 }]}>
-                <Text style={styles.confirmBtnText}>Keluar</Text>
-              </Pressable>
-            </View>
-          </View>
-        </View>
-      </Modal>
+      {/* Konfirmasi keluar: pop up beranimasi (melambai lalu keluar pintu). */}
+      <PopupKonfirmasi
+        terbuka={showLogoutConfirm}
+        jenis="keluar"
+        judul="Keluar dari akun?"
+        pesan="Kamu perlu masuk lagi dengan email dan kata sandi untuk melihat jadwal praktikum."
+        labelYa="Keluar"
+        onYa={() => void handleLogout()}
+        onBatal={() => setShowLogoutConfirm(false)}
+      />
     </Screen>
   );
 }
@@ -288,6 +299,13 @@ const styles = StyleSheet.create({
     color: Palette.text,
     fontSize: 24,
     fontWeight: '600',
+    textAlign: 'center',
+  },
+  peran: {
+    color: Palette.textSecondary,
+    fontSize: 14,
+    fontWeight: '600',
+    marginTop: -4,
     textAlign: 'center',
   },
   // Kartu solid, latar sama dengan kartu Timeline/Rekap.

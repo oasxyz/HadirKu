@@ -18,7 +18,8 @@ export type HasilPutuskanIzin = {
  * dibayar, jadi termasuk processing/gagal/kedaluwarsa (bukan hanya pending).
  */
 export function dendaPerluDibatalkan(status: unknown): boolean {
-  return status === 'pending' || status === 'processing' || status === 'failed' || status === 'expired';
+  // Tidak termasuk `processing` (sedang dibayar): rules menolak pembatalannya (keputusan PM 30 Nov 2026).
+  return status === 'pending' || status === 'failed' || status === 'expired';
 }
 
 export async function putuskanIzin(params: {

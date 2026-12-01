@@ -4,7 +4,7 @@ import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } fro
 
 import { IlustrasiSapaan } from '@/components/ilustrasi';
 import { TextField } from '@/components/text-field';
-import { Chip, GlassCard, Screen, SelectField, TopBar } from '@/components/ui';
+import { GlassCard, Screen, SelectField, TopBar } from '@/components/ui';
 import { OPSI_KELAS } from '@/constants/kelas';
 import { useToast } from '@/components/toast';
 import { Palette } from '@/constants/theme';
@@ -19,7 +19,9 @@ export default function RegisterScreen() {
   const [nim, setNim] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [role, setRole] = useState<Role>('praktikan');
+  // Celah keamanan (audit 30 Nov 2026): daftar mandiri hanya sebagai praktikan. Asprak dibuat
+  // aslab lewat Bulk Import Asprak (NIM sama → akun ini dinaikkan jadi asprak).
+  const role: Role = 'praktikan';
   const [kelas, setKelas] = useState('');
 
   const [loading, setLoading] = useState(false);
@@ -134,34 +136,23 @@ export default function RegisterScreen() {
               isPassword
             />
 
-            {/* Pilihan Peran (SRS 4.2: role asisten kini bernama kanonis 'asprak'; aslab tidak bisa self-register) */}
-            <View style={styles.roleSection}>
-              <Text style={styles.roleLabel}>Peran Akun</Text>
-              <View style={styles.chips}>
-                <Chip
-                  label="Praktikan"
-                  selected={role === 'praktikan'}
-                  onPress={() => setRole('praktikan')}
-                />
-                <Chip
-                  label="Asisten Praktikum"
-                  selected={role === 'asprak' || role === 'asisten'}
-                  onPress={() => setRole('asprak')}
-                />
-              </View>
-              <Text style={styles.roleHint}>Peran tidak bisa diubah setelah mendaftar.</Text>
+            {/* Peran: daftar mandiri selalu praktikan; asisten praktikum didaftarkan aslab. */}
+            <View style={styles.kartuPeran}>
+              <Text style={styles.kartuPeranJudul}>Kamu mendaftar sebagai praktikan</Text>
+              <Text style={styles.kartuPeranIsi}>
+                Asisten praktikum juga mendaftar di sini. Setelah itu aslab mengubah peranmu memakai NIM dan
+                email yang sama, lalu masuk dengan Google.
+              </Text>
             </View>
 
             {/* Kelas menentukan sesi praktikum yang otomatis diikuti praktikan. */}
-            {role === 'praktikan' ? (
-              <SelectField
-                label="Kelas Praktikum"
-                value={kelas}
-                options={OPSI_KELAS}
-                onSelect={setKelas}
-                error={Boolean(error && !kelas)}
-              />
-            ) : null}
+            <SelectField
+              label="Kelas Praktikum"
+              value={kelas}
+              options={OPSI_KELAS}
+              onSelect={setKelas}
+              error={Boolean(error && !kelas)}
+            />
           </View>
 
           <Pressable
@@ -234,24 +225,24 @@ const styles = StyleSheet.create({
   form: {
     gap: 12,
   },
-  roleSection: {
-    gap: 6,
+  // Kartu peran: daftar mandiri selalu praktikan (audit 30 Nov 2026).
+  kartuPeran: {
+    backgroundColor: 'rgba(228, 218, 241, 0.55)',
+    borderRadius: 16,
+    gap: 4,
     marginTop: 4,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
   },
-  roleLabel: {
-    color: Palette.textMuted,
+  kartuPeranJudul: {
+    color: Palette.text,
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  kartuPeranIsi: {
+    color: Palette.textSecondary,
     fontSize: 12,
-    fontWeight: '500',
-    paddingLeft: 4,
-  },
-  chips: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  roleHint: {
-    color: Palette.textMuted,
-    fontSize: 11,
-    paddingLeft: 4,
+    lineHeight: 18,
   },
   footer: {
     alignItems: 'center',

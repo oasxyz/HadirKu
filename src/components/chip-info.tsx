@@ -1,13 +1,14 @@
-// Chip keterangan di kartu sesi: label kecil abu-abu (Waktu / Tanggal / Tempat) lalu nilainya.
+// Baris keterangan di kartu sesi (Detail Sesi, Presensi, Rekap): label abu-abu dengan lebar tetap
+// lalu nilainya, supaya Waktu / Tanggal / Kelas / Tempat sejajar rapi tanpa kotak di tiap baris.
 import { StyleSheet, Text, View } from 'react-native';
 
 import { Palette } from '@/constants/theme';
 
 export function ChipInfo({ label, nilai }: { label: string; nilai: string }) {
   return (
-    <View style={styles.chip} accessible accessibilityLabel={`${label}: ${nilai}`}>
+    <View style={styles.baris} accessible accessibilityLabel={`${label}: ${nilai}`}>
       <Text style={styles.label}>{label}</Text>
-      <Text style={styles.nilai} numberOfLines={1}>
+      <Text style={styles.nilai} numberOfLines={2}>
         {nilai}
       </Text>
     </View>
@@ -15,27 +16,22 @@ export function ChipInfo({ label, nilai }: { label: string; nilai: string }) {
 }
 
 const styles = StyleSheet.create({
-  chip: {
-    alignItems: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.85)',
-    borderColor: Palette.border,
-    borderRadius: 999,
-    borderWidth: 1,
+  baris: {
+    alignItems: 'baseline',
+    alignSelf: 'stretch',
     flexDirection: 'row',
-    gap: 6,
-    maxWidth: '100%',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    gap: 10,
   },
   label: {
     color: Palette.textMuted,
-    fontSize: 11,
-    fontWeight: '500',
+    fontSize: 12,
+    width: 56,
   },
   nilai: {
     color: Palette.text,
+    // flexShrink, bukan flex: 1 — kolom induknya selebar isi, jadi flex: 1 membuat lebar nilai nol.
     flexShrink: 1,
-    fontSize: 12,
-    fontWeight: '700',
+    fontSize: 13.5,
+    fontWeight: '600',
   },
 });

@@ -21,6 +21,8 @@ import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { adminDb } from "../lib/firebase-admin";
 
 const BATAS_JAM = 24;
+// Sama dengan TOLERANSI_TUTUP_MENIT di aplikasi: presensi masih diterima sampai jam selesai + 15 menit.
+const TOLERANSI_TUTUP_MENIT = 15;
 const MAKS_PER_BATCH = 450; // batas Firestore 500 tulis per batch
 // Tanggal dan jam sesi ditulis dalam waktu Indonesia Barat; server Vercel berjalan di UTC.
 const ZONA_WIB = "+07:00";
@@ -70,12 +72,28 @@ export function perluDiarsipkan(sesi: SesiUntukArsip, sekarangMs: number): boole
 
 const DENDA_DEFAULT = 10_000;
 
-/** Sesi yang perlu dicek denda alphanya: pernah dibuka, jam selesai lewat, belum diarsipkan. */
+/** Batas presensi: jam selesai + 15 menit (ms), atau null bila tanggal/jam tidak valid. */
+export function batasPresensiMs(sesi: SesiUntukArsip): number | null {
+  const selesai = waktuSelesaiMs(sesi);
+  return selesai === null ? null : selesai + TOLERANSI_TUTUP_MENIT * 60 * 1000;
+}
+
+/**
+ * Sesi yang perlu dicek denda alphanya: pernah dibuka, sudah lewat batas presensi
+ * (jam selesai + 15 menit, audit 30 Nov 2026), belum diarsipkan.
+ */
 export function perluDendaAlpha(sesi: SesiUntukArsip, sekarangMs: number): boolean {
   if (sesi.diarsipkan === true) return false;
   if (sesi.status !== "dibuka" && sesi.status !== "ditutup") return false;
-  const selesai = waktuSelesaiMs(sesi);
-  return selesai !== null && selesai < sekarangMs;
+  const batas = batasPresensiMs(sesi);
+  return batas !== null && batas <= sekarangMs;
+}
+
+/** Sesi yang lupa ditutup: masih `dibuka` padahal sudah lewat jam selesai + 15 menit. */
+export function perluDitutupOtomatis(sesi: SesiUntukArsip, sekarangMs: number): boolean {
+  if (sesi.status !== "dibuka") return false;
+  const batas = batasPresensiMs(sesi);
+  return batas !== null && batas <= sekarangMs;
 }
 
 async function buatDendaAlphaSesi(
@@ -88,12 +106,28 @@ async function buatDendaAlphaSesi(
     : [];
   if (peserta.length === 0) return 0;
   const labId = typeof sesi.labId === "string" ? sesi.labId : null;
+  // Urutan nominal sama dengan denda telat: lab → appConfig.dendaDefault → Rp10.000.
   let nominal = DENDA_DEFAULT;
+  const config = await db.collection("appConfig").doc("runtime").get();
+  const dendaDefault = config.get("dendaDefault");
+  if (typeof dendaDefault === "number" && dendaDefault > 0) nominal = Math.round(dendaDefault);
+  let labNama = "-";
   if (labId) {
     const lab = await db.collection("labs").doc(labId).get();
     const n = lab.get("dendaPerKelambatan") ?? lab.get("dendaNominal");
-    if (typeof n === "number" && n > 0) nominal = n;
+    if (typeof n === "number" && n > 0) nominal = Math.round(n);
+    const nama = lab.get("namaLab");
+    if (typeof nama === "string" && nama.trim()) labNama = nama.trim();
   }
+  // SRS Sprint 4 Bab 2 poin 10: salinan info sesi di dokumen denda.
+  const sessionSnapshot = {
+    praktikum: sesi.praktikum ?? "Praktikum",
+    kelasLab: sesi.kelasLab ?? "-",
+    tanggal: sesi.tanggal ?? "",
+    jamMulai: sesi.jamMulai ?? "",
+    jamSelesai: sesi.jamSelesai ?? "",
+    labNama,
+  };
   const waktu = new Date().toISOString();
   let dibuat = 0;
   for (const uid of peserta) {
@@ -120,6 +154,7 @@ async function buatDendaAlphaSesi(
         midtransOrderId: null,
         snapToken: null,
         snapRedirectUrl: null,
+        sessionSnapshot,
       });
       dibuat += 1;
     } catch {
@@ -149,6 +184,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const sekarang = Date.now();
     const snap = await db.collection("sessions").get();
 
+    // Sesi yang lupa ditutup (tidak ada layar asprak yang terbuka) ditutup di sini, sama seperti
+    // tombol Tutup Sesi: status ditutup + koordinat asisten dikosongkan.
+    const lupaDitutup = snap.docs.filter((d) => perluDitutupOtomatis(d.data() as SesiUntukArsip, sekarang));
+    for (let i = 0; i < lupaDitutup.length; i += MAKS_PER_BATCH) {
+      const batch = db.batch();
+      lupaDitutup.slice(i, i + MAKS_PER_BATCH).forEach((d) => {
+        batch.update(d.ref, { status: "ditutup", asistenCoords: null, updatedAt: new Date(sekarang).toISOString() });
+      });
+      await batch.commit();
+    }
+
     let dendaAlpha = 0;
     for (const d of snap.docs) {
       if (perluDendaAlpha(d.data() as SesiUntukArsip, sekarang)) {
@@ -167,8 +213,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       await batch.commit();
     }
 
-    console.log(`[cleanup-sessions] ${target.length} sesi diarsipkan dari ${snap.size}, ${dendaAlpha} denda alpha dibuat`);
-    return res.status(200).json({ archived: target.length, checked: snap.size, dendaAlpha });
+    console.log(
+      `[cleanup-sessions] ${lupaDitutup.length} sesi ditutup, ${target.length} diarsipkan dari ${snap.size}, ${dendaAlpha} denda alpha dibuat`,
+    );
+    return res.status(200).json({ closed: lupaDitutup.length, archived: target.length, checked: snap.size, dendaAlpha });
   } catch (err) {
     console.error("[cleanup-sessions] gagal", err);
     return res.status(500).json({ error: (err as Error).message });

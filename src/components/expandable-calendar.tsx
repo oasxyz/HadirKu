@@ -396,7 +396,6 @@ export function ExpandableCalendar({
             accessibilityRole="button"
             accessibilityLabel="Kembali ke hari ini"
             style={styles.todayChip}>
-            <Ionicons name="today-outline" size={13} color={Palette.primary} />
             <Text style={styles.todayChipText}>Ke Hari Ini</Text>
           </Pressable>
         )}

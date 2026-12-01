@@ -73,6 +73,82 @@ service cloud.firestore {
         .hasOnly([request.auth.uid]);
     }
 
+    // ---------------------------------------------------------
+    // Keterlambatan & nominal denda dihitung ulang di server (audit 30 Nov 2026).
+    // Sama persis dengan src/utils/keterlambatan.ts:
+    //   grace   = lab.gracePeriodMenit → appConfig.gracePeriodDefault → 15
+    //   nominal = lab.dendaPerKelambatan → lab.dendaNominal → appConfig.dendaDefault → 10000
+    //   telat   = jam server ≥ (tanggal + jamMulai, WIB) + (grace + 1) menit
+    // ---------------------------------------------------------
+    function angkaNonNegatif(m, k) {
+      return k in m && m[k] is number && m[k] >= 0;
+    }
+
+    function angkaPositif(m, k) {
+      return k in m && m[k] is number && m[k] > 0;
+    }
+
+    function dataAppConfig() {
+      return exists(/databases/$(database)/documents/appConfig/runtime)
+        ? get(/databases/$(database)/documents/appConfig/runtime).data
+        : {};
+    }
+
+    function dataLabSesi(sesi) {
+      return ('labId' in sesi) && sesi.labId is string
+          && exists(/databases/$(database)/documents/labs/$(sesi.labId))
+        ? get(/databases/$(database)/documents/labs/$(sesi.labId)).data
+        : {};
+    }
+
+    function graceMenit(lab, cfg) {
+      return angkaNonNegatif(lab, 'gracePeriodMenit') ? lab.gracePeriodMenit
+        : (angkaNonNegatif(cfg, 'gracePeriodDefault') ? cfg.gracePeriodDefault : 15);
+    }
+
+    function nominalDendaLab(lab, cfg) {
+      return angkaPositif(lab, 'dendaPerKelambatan') ? math.round(lab.dendaPerKelambatan)
+        : (angkaPositif(lab, 'dendaNominal') ? math.round(lab.dendaNominal)
+        : (angkaPositif(cfg, 'dendaDefault') ? math.round(cfg.dendaDefault) : 10000));
+    }
+
+    // Tanggal & jam sesi ditulis dalam WIB (UTC+7). Pukul 00:00 WIB tanggal sesi sebagai timestamp.
+    function awalHariSesi(sesi) {
+      return timestamp.date(
+          int(sesi.tanggal.split('-')[0]),
+          int(sesi.tanggal.split('-')[1]),
+          int(sesi.tanggal.split('-')[2]))
+        - duration.value(420, 'm');
+    }
+
+    function menitDariJam(jam) {
+      return int(jam.split(':')[0]) * 60 + int(jam.split(':')[1]);
+    }
+
+    function mulaiSesi(sesi) {
+      return awalHariSesi(sesi) + duration.value(menitDariJam(sesi.jamMulai), 'm');
+    }
+
+    // Presensi & izin diterima sampai jam selesai + 15 menit (TOLERANSI_TUTUP_MENIT), jam server.
+    function sesiMasihMenerima(sesi) {
+      return request.time < awalHariSesi(sesi) + duration.value(menitDariJam(sesi.jamSelesai) + 15, 'm');
+    }
+
+    // Izin bisa diputuskan sampai 23:59:59 WIB pada tanggal sesi + 3 hari (BATAS_HARI_KEPUTUSAN_IZIN).
+    function masihBolehPutuskanIzin(sesi) {
+      return request.time < awalHariSesi(sesi) + duration.value(4 * 24 * 60, 'm');
+    }
+
+    // Buffer akurasi GPS: appConfig.gpsAccuracyBufferMeter → 10 m (sama dengan aplikasi).
+    function bufferGps(cfg) {
+      return angkaNonNegatif(cfg, 'gpsAccuracyBufferMeter') ? cfg.gpsAccuracyBufferMeter : 10;
+    }
+
+    function telatMenurutServer(sesi) {
+      return request.time >= mulaiSesi(sesi)
+        + duration.value(int(graceMenit(dataLabSesi(sesi), dataAppConfig())) + 1, 'm');
+    }
+
     // =========================================================
     // 1. Koleksi Users (SRS4-01 & SRS4-02)
     // =========================================================
@@ -81,9 +157,10 @@ service cloud.firestore {
       allow read: if signedIn() && (request.auth.uid == uid || isAsisten());
 
       allow create: if signedIn() && (
-        // (a) Pendaftaran mandiri: DILARANG mendaftar sendiri sebagai 'aslab' (SRS 4.2)
+        // (a) Pendaftaran mandiri: hanya sebagai 'praktikan' (audit 30 Nov 2026). Asprak dibuat
+        //     aslab lewat bulk import (NIM sama) dan aslab lewat Firebase Console (SRS 4.2).
         (request.auth.uid == uid
-          && request.resource.data.role in ['praktikan', 'asprak', 'asisten']
+          && request.resource.data.role == 'praktikan'
           && request.resource.data.nama is string
           && request.resource.data.nim is string)
         // (b) Bulk Insert oleh Aslab (praktikan-{nim} / asprak-{nim})
@@ -202,7 +279,9 @@ service cloud.firestore {
           && request.resource.data.pesertaIds is list)
       );
 
-      allow delete: if (isAsisten() && resource.data.asistenId == request.auth.uid) || isAslab();
+      // Audit 30 Nov 2026: hanya sesi yang belum dibuka (belum ada presensi/denda) yang boleh dihapus.
+      allow delete: if resource.data.status == 'belum_dibuka'
+        && ((isAsisten() && resource.data.asistenId == request.auth.uid) || isAslab());
     }
 
     // =========================================================
@@ -239,11 +318,19 @@ service cloud.firestore {
         && request.resource.data.kode == get(/databases/$(database)/documents/sessionCodes/$(request.resource.data.sessionId)).data.kode
         && get(/databases/$(database)/documents/sessions/$(request.resource.data.sessionId)).data.status == 'dibuka'
         && request.auth.uid in get(/databases/$(database)/documents/sessions/$(request.resource.data.sessionId)).data.pesertaIds
-        && (request.resource.data.get('jarakMeter', null) == null
-            || request.resource.data.get('radiusSaatPresensi', null) == null
-            || (request.resource.data.jarakMeter is number
-                && request.resource.data.radiusSaatPresensi is number
-                && request.resource.data.jarakMeter <= request.resource.data.radiusSaatPresensi + 10));
+        // Jam presensi = jam server (serverTimestamp), bukan jam HP (audit 30 Nov 2026).
+        && request.resource.data.waktuPresensi == request.time
+        // Bila menurut jam server sudah telat, denda wajib ikut tersimpan di transaksi yang sama.
+        && (!telatMenurutServer(get(/databases/$(database)/documents/sessions/$(request.resource.data.sessionId)).data)
+            || existsAfter(/databases/$(database)/documents/fines/$(attendanceId)))
+        // Audit 30 Nov 2026: presensi ditolak setelah jam selesai + 15 menit walau status masih dibuka.
+        && sesiMasihMenerima(get(/databases/$(database)/documents/sessions/$(request.resource.data.sessionId)).data)
+        // Lokasi wajib dikirim dan jaraknya diukur terhadap radius lab di database (bukan angka dari HP).
+        && request.resource.data.jarakMeter is number
+        && request.resource.data.jarakMeter >= 0
+        && 'radiusMeter' in dataLabSesi(get(/databases/$(database)/documents/sessions/$(request.resource.data.sessionId)).data)
+        && request.resource.data.jarakMeter
+             <= dataLabSesi(get(/databases/$(database)/documents/sessions/$(request.resource.data.sessionId)).data).radiusMeter + bufferGps(dataAppConfig());
 
       allow update, delete: if false;
     }
@@ -255,12 +342,25 @@ service cloud.firestore {
       allow read: if isAsisten()
         || (signedIn() && (resource == null || resource.data.userId == request.auth.uid));
 
+      // Audit 30 Nov 2026: ID wajib sessionId_uid (jadi izin yang ditolak tidak bisa diajukan ulang,
+      // keputusan PM), hanya peserta, dan hanya selama sesi belum ditutup / belum lewat jam selesai + 15.
       allow create: if isPraktikan()
         && request.resource.data.userId == request.auth.uid
-        && request.resource.data.status == 'menunggu';
+        && request.resource.data.status == 'menunggu'
+        && requestId == request.resource.data.sessionId + '_' + request.auth.uid
+        && exists(/databases/$(database)/documents/sessions/$(request.resource.data.sessionId))
+        && request.auth.uid in get(/databases/$(database)/documents/sessions/$(request.resource.data.sessionId)).data.pesertaIds
+        && get(/databases/$(database)/documents/sessions/$(request.resource.data.sessionId)).data.status != 'ditutup'
+        && sesiMasihMenerima(get(/databases/$(database)/documents/sessions/$(request.resource.data.sessionId)).data);
 
+      // Hanya pengelola sesi izin itu (aslab, pembuat, atau pengampu kelasnya) yang memutuskan,
+      // sekali saja dari 'menunggu' ke 'diterima'/'ditolak' (audit 30 Nov 2026).
       allow update: if isAsisten()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'diputuskanOleh', 'diputuskanAt']);
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'diputuskanOleh', 'diputuskanAt'])
+        && resource.data.status == 'menunggu'
+        && request.resource.data.status in ['diterima', 'ditolak']
+        && pengelolaSesi(get(/databases/$(database)/documents/sessions/$(resource.data.sessionId)).data)
+        && masihBolehPutuskanIzin(get(/databases/$(database)/documents/sessions/$(resource.data.sessionId)).data);
 
       // SRS 3.1: saat praktikan presensi padahal punya izin 'menunggu', transaksi presensi menghapus izin tersebut.
       allow delete: if isPraktikan()
@@ -354,7 +454,15 @@ service cloud.firestore {
             && request.resource.data.get('jumlahMenitTerlambat', 0) > 0)
           || (request.resource.data.get('menitTerlambat', 0) is number
             && request.resource.data.get('menitTerlambat', 0) > 0)
-        );
+        )
+        // Audit 30 Nov 2026: denda telat hanya bersama presensinya (transaksi yang sama), memang
+        // telat menurut jam server, dan nominalnya sama dengan setting lab/appConfig.
+        && existsAfter(/databases/$(database)/documents/attendances/$(fineId))
+        && getAfter(/databases/$(database)/documents/attendances/$(fineId)).data.waktuPresensi == request.time
+        && telatMenurutServer(get(/databases/$(database)/documents/sessions/$(request.resource.data.sessionId)).data)
+        && request.resource.data.nominal == nominalDendaLab(
+             dataLabSesi(get(/databases/$(database)/documents/sessions/$(request.resource.data.sessionId)).data),
+             dataAppConfig());
 
       // Denda alpha (keputusan PM 30 Nov 2026, PIC B): asprak pengelola sesi / aslab membuat denda
       // untuk peserta yang tidak presensi dan tidak punya izin diterima, setelah sesi ditutup.
@@ -376,14 +484,18 @@ service cloud.firestore {
       allow update: if signedIn() && (
         // (a) SRS4-05 (PIC B): staf lab membatalkan denda yang belum lunas — karena izin diterima,
         //     atau langsung dengan alasan (izin telat, keputusan PM 30 Nov 2026).
+        //     Hanya pengelola sesi denda itu (audit 30 Nov 2026).
         (isAsisten()
-          && resource.data.status in ['pending', 'processing', 'failed', 'expired']
+          && pengelolaSesi(get(/databases/$(database)/documents/sessions/$(resource.data.sessionId)).data)
+          // Keputusan PM 30 Nov 2026: tidak bisa dibatalkan saat praktikan sedang membayar (processing).
+          && resource.data.status in ['pending', 'failed', 'expired']
           && request.resource.data.status in ['cancelled', 'dibatalkan_izin']
           && request.resource.data.diff(resource.data).affectedKeys()
                .hasOnly(['status', 'cancelledReason', 'cancelledBy', 'dibatalkanAlasan', 'updatedAt']))
         // (b) SRS4-08 (PIC C): praktikan pemilik menyimpan token/order Midtrans saat mulai pembayaran
         || (isPraktikan()
           && resource.data.userId == request.auth.uid
+          && resource.data.status in ['pending', 'processing', 'failed', 'expired']
           && request.resource.data.diff(resource.data).affectedKeys()
                .hasOnly(['midtransOrderId', 'orderId', 'snapToken', 'snapRedirectUrl', 'status', 'updatedAt'])
           && request.resource.data.status in ['pending', 'processing'])

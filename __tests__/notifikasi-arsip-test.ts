@@ -18,8 +18,8 @@ jest.mock('../backend-vercel/lib/firebase-admin', () => ({ adminDb: jest.fn() })
 import { perluDiarsipkan, waktuSelesaiMs } from '../backend-vercel/api/cleanup-sessions';
 
 describe('tujuanNotifikasi', () => {
-  it('sesi dibuka dan jadwal berubah → detail sesi', () => {
-    expect(tujuanNotifikasi({ type: 'sesi_dibuka', sessionId: 's1' })).toBe('/jadwal/s1');
+  it('sesi dibuka → halaman presensi, jadwal berubah → detail sesi', () => {
+    expect(tujuanNotifikasi({ type: 'sesi_dibuka', sessionId: 's1' })).toBe('/presensi/s1?kamera=1');
     expect(tujuanNotifikasi({ type: 'jadwal_berubah', sessionId: 's1' })).toBe('/jadwal/s1');
     expect(tujuanNotifikasi({ type: 'sesi_dibuka' })).toBe('/jadwal');
   });

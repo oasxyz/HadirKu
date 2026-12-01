@@ -122,7 +122,9 @@ describe('denda', () => {
   it('kelompok status', () => {
     expect(kelompokDenda('paid')).toBe('lunas');
     expect(kelompokDenda('processing')).toBe('belum');
-    expect(kelompokDenda('expired')).toBe('batal');
+    expect(kelompokDenda('expired')).toBe('belum');
+    expect(kelompokDenda('failed')).toBe('belum');
+    expect(kelompokDenda('cancelled')).toBe('batal');
   });
 
   it('ringkasan belum dibayar dan persentase lunas', () => {
@@ -139,7 +141,7 @@ describe('denda', () => {
     const fines = [
       denda('1', 'paid', 10000, new Date(2026, 10, 26, 8, 30).toISOString()),
       denda('2', 'pending', 10000, new Date(2026, 10, 26, 9, 15).toISOString()),
-      denda('3', 'expired', 10000, new Date(2026, 10, 23, 10, 0).toISOString()),
+      denda('3', 'cancelled', 10000, new Date(2026, 10, 23, 10, 0).toISOString()),
       denda('4', 'paid', 20000, new Date(2026, 10, 2, 10, 0).toISOString()),
     ];
     const hari = batangDenda(fines, 'hari', SEKARANG);

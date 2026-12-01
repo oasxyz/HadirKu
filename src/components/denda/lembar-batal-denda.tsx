@@ -6,7 +6,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { LembarBawah } from '@/components/dashboard/lembar-bawah';
 import { Isian, PesanGalat } from '@/components/kelola/bagian-kelola';
-import { TombolTebal } from '@/components/matkul/popup-konfirmasi';
+import { PopupKonfirmasi, TombolTebal } from '@/components/matkul/popup-konfirmasi';
 import { useToast } from '@/components/toast';
 import { formatRupiah } from '@/components/ui';
 import { Palette } from '@/constants/theme';
@@ -51,14 +51,20 @@ function IsiLembar({
   const [galat, setGalat] = useState<string | null>(null);
   const [kunci, setKunci] = useState(0);
   const [sibuk, setSibuk] = useState(false);
+  // Pop up konfirmasi sebelum benar-benar membatalkan (pembatalan tidak bisa diurungkan).
+  const [konfirm, setKonfirm] = useState(false);
 
-  async function simpan() {
+  function minta() {
     const salah = cekAlasanBatal(alasan);
     if (salah) {
       setGalat(salah);
       setKunci((n) => n + 1);
       return;
     }
+    setKonfirm(true);
+  }
+
+  async function simpan() {
     if (!currentUser) return;
     setSibuk(true);
     try {
@@ -76,47 +82,61 @@ function IsiLembar({
   }
 
   return (
-    <LembarBawah
-      terbuka
-      onTutup={onTutup}
-      judul="Batalkan denda"
-      sub={`${namaPraktikan ? `${namaPraktikan} · ` : ''}${keteranganDenda(fine)} · ${formatRupiah(fine.nominal)}`}>
-      <View style={{ gap: 12 }}>
-        <Text style={styles.ket}>
-          Tulis alasannya. Alasan ini tersimpan di tagihan dan dikirim ke praktikan lewat notifikasi.
-        </Text>
-        <View style={styles.cepat}>
-          {ALASAN_CEPAT.map((a) => (
-            <Pressable
-              key={a}
-              onPress={() => {
-                setAlasan(a);
-                setGalat(null);
-              }}
-              accessibilityRole="button"
-              style={({ pressed }) => [styles.pil, alasan === a && styles.pilAktif, pressed && { transform: [{ translateY: 2 }] }]}>
-              <Text style={[styles.pilTeks, alasan === a && { color: '#FFFFFF' }]}>{a}</Text>
-            </Pressable>
-          ))}
+    <>
+      <LembarBawah
+        terbuka
+        onTutup={onTutup}
+        judul="Batalkan denda"
+        sub={`${namaPraktikan ? `${namaPraktikan} · ` : ''}${keteranganDenda(fine)} · ${formatRupiah(fine.nominal)}`}>
+        <View style={{ gap: 12 }}>
+          <Text style={styles.ket}>
+            Tulis alasannya. Alasan ini tersimpan di tagihan dan dikirim ke praktikan lewat notifikasi.
+          </Text>
+          <View style={styles.cepat}>
+            {ALASAN_CEPAT.map((a) => (
+              <Pressable
+                key={a}
+                onPress={() => {
+                  setAlasan(a);
+                  setGalat(null);
+                }}
+                accessibilityRole="button"
+                style={({ pressed }) => [styles.pil, alasan === a && styles.pilAktif, pressed && { transform: [{ translateY: 2 }] }]}>
+                <Text style={[styles.pilTeks, alasan === a && { color: '#FFFFFF' }]}>{a}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <Isian
+            label="Alasan pembatalan *"
+            value={alasan}
+            onChangeText={(v) => {
+              setAlasan(v);
+              setGalat(null);
+            }}
+            placeholder="Contoh: sudah izin telat karena kereta terlambat"
+            multiline
+            style={{ minHeight: 48 }}
+          />
+          <PesanGalat pesan={galat} kunci={kunci} />
+          <View style={{ gap: 4, marginTop: 4 }}>
+            <TombolTebal label="Batalkan denda" onPress={minta} sibuk={sibuk} />
+            <TombolTebal label="Kembali" varian="teks" disabled={sibuk} onPress={onTutup} />
+          </View>
         </View>
-        <Isian
-          label="Alasan pembatalan *"
-          value={alasan}
-          onChangeText={(v) => {
-            setAlasan(v);
-            setGalat(null);
-          }}
-          placeholder="Contoh: sudah izin telat karena kereta terlambat"
-          multiline
-          style={{ minHeight: 48 }}
-        />
-        <PesanGalat pesan={galat} kunci={kunci} />
-        <View style={{ gap: 4, marginTop: 4 }}>
-          <TombolTebal label="Batalkan denda" onPress={() => void simpan()} sibuk={sibuk} />
-          <TombolTebal label="Kembali" varian="teks" disabled={sibuk} onPress={onTutup} />
-        </View>
-      </View>
-    </LembarBawah>
+      </LembarBawah>
+      <PopupKonfirmasi
+        terbuka={konfirm}
+        jenis="hapus"
+        judul="Batalkan denda ini?"
+        pesan={`Denda ${formatRupiah(fine.nominal)}${namaPraktikan ? ` milik ${namaPraktikan}` : ''} dibatalkan dengan alasan "${alasan.trim()}". Praktikan diberi tahu dan tidak perlu membayar. Pembatalan tidak bisa diurungkan.`}
+        labelYa="Batalkan denda"
+        onYa={() => {
+          setKonfirm(false);
+          void simpan();
+        }}
+        onBatal={() => setKonfirm(false)}
+      />
+    </>
   );
 }
 

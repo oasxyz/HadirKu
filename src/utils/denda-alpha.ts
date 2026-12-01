@@ -30,9 +30,13 @@ export function sesiBolehDendaAlpha(status: SessionStatus, pernahDibuka: boolean
   return status === 'ditutup' && pernahDibuka;
 }
 
-/** Status denda yang masih boleh dibatalkan asprak/aslab (belum lunas, belum dibatalkan). */
+/**
+ * Status denda yang masih boleh dibatalkan asprak/aslab (belum lunas, belum dibatalkan).
+ * Keputusan PM 30 Nov 2026: tidak saat `processing` (praktikan sedang membayar di Midtrans),
+ * supaya uang tidak masuk ke denda yang sudah dibatalkan.
+ */
 export function dendaBisaDibatalkan(status: FineStatus): boolean {
-  return status === 'pending' || status === 'processing' || status === 'failed' || status === 'expired';
+  return status === 'pending' || status === 'failed' || status === 'expired';
 }
 
 export const MIN_ALASAN_BATAL = 5;
@@ -44,7 +48,8 @@ export function cekAlasanBatal(alasan: string): string | null {
 
 /** Apakah denda ini denda alpha (tidak hadir), bukan denda telat. */
 export function isDendaAlpha(fine: Pick<Fine, 'jenis' | 'jumlahMenitTerlambat'>): boolean {
-  return fine.jenis === 'alpha';
+  // Denda telat selalu > 0 menit, jadi 0 menit tanpa `jenis` (data seeder lama) juga denda alpha.
+  return fine.jenis === 'alpha' || (fine.jenis !== 'telat' && !(fine.jumlahMenitTerlambat > 0));
 }
 
 /** Keterangan singkat penyebab denda, mis. "Terlambat 12 menit" atau "Tidak hadir tanpa izin". */

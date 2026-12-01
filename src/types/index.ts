@@ -29,6 +29,9 @@ export interface User {
   pushTokens?: string[]; // Sprint 3: Token FCM untuk push notification
   // Sprint 4 (SRS4-01): lab yang dipegang aslab/asprak. Aslab mengurus semua lab; asprak terbatas.
   labIds?: string[];
+  // Audit 30 Nov 2026: kelas terakhir yang sudah disinkronkan ke peserta sesi mendatang oleh
+  // endpoint backend /api/sinkron-akun (hanya ditulis server).
+  kelasTersinkron?: string;
 }
 
 // Titik lokasi dalam derajat desimal (WGS84).
@@ -108,6 +111,19 @@ export interface SessionSecret {
 
 export type AttendanceMethod = 'qr' | 'kode';
 
+/**
+ * SRS Sprint 4 Bab 2 poin 10: ringkasan sesi yang disalin ke `attendances`/`fines` saat dibuat,
+ * supaya riwayat tetap terbaca walau dokumen sesi diarsipkan/dihapus.
+ */
+export interface SessionSnapshotData {
+  praktikum: string;
+  kelasLab: string;
+  tanggal: string;
+  jamMulai: string;
+  jamSelesai: string;
+  labNama: string;
+}
+
 export interface Attendance {
   id: string; // Composite ID: sessionId_userId
   sessionId: string;
@@ -121,6 +137,7 @@ export interface Attendance {
   menitTerlambat?: number | null;
   // Sprint 4 (SRS4-06): rujukan ke dokumen fines yang dibuat atas keterlambatan ini (bila ada).
   fineId?: string | null;
+  sessionSnapshot?: SessionSnapshotData;
 }
 
 export type LeaveStatus = 'menunggu' | 'diterima' | 'ditolak';
@@ -227,6 +244,7 @@ export interface Fine {
   jumlahMenitTerlambat: number;
   /** 'alpha' = tidak hadir tanpa izin sampai sesi ditutup (keputusan PM 30 Nov 2026). Kosong = telat. */
   jenis?: 'telat' | 'alpha';
+  sessionSnapshot?: SessionSnapshotData;
   nominal: number; // rupiah
   status: FineStatus;
   createdAt: string;
@@ -301,18 +319,3 @@ export interface AppConfig {
   midtransClientKey?: string;
   midtransSnapIsSandbox?: boolean;
 }
-
-/** @deprecated Sprint 1 legacy state — akan dihapus saat pembersihan AppProvider (SRS3-02) */
-export interface AppState {
-  currentUserId: string;
-  users: User[];
-  sessions: Session[];
-  attendances: Attendance[];
-}
-
-/** @deprecated Sprint 1 legacy action — akan dihapus saat pembersihan AppProvider (SRS3-02) */
-export type AppAction =
-  | { type: 'OPEN_SESSION'; sessionId: string }
-  | { type: 'CLOSE_SESSION'; sessionId: string }
-  | { type: 'SUBMIT_ATTENDANCE'; sessionId: string; userId: string; kodeSesi: string }
-  | { type: 'SWITCH_USER'; userId: string };

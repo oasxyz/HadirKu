@@ -1,8 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import {
-  Modal,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -13,7 +11,6 @@ import { router, type Href } from "expo-router";
 import {
   Avatar,
   Badge,
-  Chip,
   EmptyNote,
   GlassCard,
   Screen,
@@ -27,10 +24,12 @@ import { usePraktikanList } from "@/hooks/use-users";
 import { useLeaveRequests } from "@/hooks/use-leave-requests";
 import { kirimNotifikasi, pesanIzinDiputuskan, pesanTagihanDibatalkan } from "@/services/notifications";
 import { classifySentiment } from "@/services/ai";
+import { FilterKotak } from "@/components/pil-filter";
 import { putuskanIzin } from "@/components/izin/putuskan-izin";
 import { KategoriIzinBadge } from "@/components/status-kehadiran-badge";
 import { IlustrasiKosong, IlustrasiSurat } from "@/components/ilustrasi";
 import { BATAS_HARI_KEPUTUSAN_IZIN, masihBolehPutuskanIzin } from "@/utils/waktu-sesi";
+import { PopupKonfirmasi } from "@/components/matkul/popup-konfirmasi";
 import { PemeriksaanKelas } from "@/components/izin/pemeriksaan-kelas";
 import { useToast } from "@/components/toast";
 import { normalizeLeaveCategory } from "@/types";
@@ -75,7 +74,7 @@ export function PemeriksaanIzin() {
   const [filter, setFilter] = useState<FilterWaktu>("hari_ini");
   const [bagian, setBagian] = useState<"izin" | "kelas">("izin");
   const [decision, setDecision] = useState<Decision>(null);
-  const [processing, setProcessing] = useState(false);
+  const [, setProcessing] = useState(false);
   const isSubmittingRef = useRef(false);
   const { tampilkanToast } = useToast();
 
@@ -137,16 +136,19 @@ export function PemeriksaanIzin() {
   const todayLocalKey = toLocalDateKey(now);
   const oneWeekAgoMs = now.getTime() - 7 * 24 * 60 * 60 * 1000;
 
-  const filteredRequests = assistantRequests.filter((req) => {
-    if (filter === "hari_ini") {
+  const cocokFilter = (req: (typeof assistantRequests)[number], f: FilterWaktu) => {
+    if (f === "hari_ini") {
       return getLocalDateKeyFromIso(req.createdAt) === todayLocalKey;
     }
-    if (filter === "minggu_ini") {
+    if (f === "minggu_ini") {
       const createdMs = new Date(req.createdAt).getTime();
       return !Number.isNaN(createdMs) && createdMs >= oneWeekAgoMs;
     }
     return true;
-  });
+  };
+  const filteredRequests = assistantRequests.filter((req) => cocokFilter(req, filter));
+  // Jumlah pengajuan di tiap pilihan filter (angka hitam di segmen, sama dengan Riwayat Pengajuan).
+  const jumlahFilter = (f: FilterWaktu) => assistantRequests.filter((req) => cocokFilter(req, f)).length;
 
   // 3. Group by Local Date
   const grouped = filteredRequests.reduce(
@@ -276,27 +278,17 @@ export function PemeriksaanIzin() {
         <IlustrasiSurat lebar={88} />
       </View>
 
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.filterContainer}
-      >
-        <Chip
-          label="Hari ini"
-          selected={filter === "hari_ini"}
-          onPress={() => setFilter("hari_ini")}
+      <View style={styles.filterContainer}>
+        <FilterKotak
+          opsi={[
+            { value: "hari_ini", label: "Hari ini", jumlah: jumlahFilter("hari_ini") },
+            { value: "minggu_ini", label: "Minggu ini", jumlah: jumlahFilter("minggu_ini") },
+            { value: "semua", label: "Semua", jumlah: jumlahFilter("semua") },
+          ]}
+          nilai={filter}
+          onPilih={(v) => v && setFilter(v)}
         />
-        <Chip
-          label="Minggu ini"
-          selected={filter === "minggu_ini"}
-          onPress={() => setFilter("minggu_ini")}
-        />
-        <Chip
-          label="Semua"
-          selected={filter === "semua"}
-          onPress={() => setFilter("semua")}
-        />
-      </ScrollView>
+      </View>
 
       {groupEntries.length === 0 ? (
         <View style={styles.kosong}>
@@ -403,50 +395,24 @@ export function PemeriksaanIzin() {
       </>
       )}
 
-      {/* Confirmation Modal */}
-      <Modal
-        visible={!!decision}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setDecision(null)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>
-              {decision?.action === "diterima" ? "Terima Izin?" : "Tolak Izin?"}
-            </Text>
-            <Text style={styles.modalMessage}>
-              Keputusan ini akan disimpan dan dapat dilihat langsung oleh
-              praktikan.
-            </Text>
-            <View style={styles.modalActions}>
-              <Pressable
-                onPress={() => setDecision(null)}
-                disabled={processing}
-                style={styles.cancelButton}
-              >
-                <Text style={styles.cancelText}>Batal</Text>
-              </Pressable>
-              <Pressable
-                onPress={handleConfirm}
-                disabled={processing}
-                style={[
-                  styles.confirmButton,
-                  decision?.action === "ditolak" && styles.confirmDanger,
-                ]}
-              >
-                <Text style={styles.confirmText}>
-                  {processing
-                    ? "Memproses..."
-                    : decision?.action === "diterima"
-                      ? "Terima"
-                      : "Tolak"}
-                </Text>
-              </Pressable>
-            </View>
-          </View>
-        </View>
-      </Modal>
+      {/* Konfirmasi keputusan izin: pop up beranimasi (stempel centang / surat ditolak). */}
+      <PopupKonfirmasi
+        terbuka={!!decision}
+        jenis={decision?.action === "diterima" ? "terima" : "tolak"}
+        judul={decision?.action === "diterima" ? "Terima izin?" : "Tolak izin?"}
+        pesan={
+          decision?.action === "diterima"
+            ? "Praktikan dicatat izin/sakit, dan denda sesi ini (bila ada) ikut dibatalkan."
+            : "Keputusan ini disimpan dan langsung terlihat oleh praktikan."
+        }
+        labelYa={decision?.action === "diterima" ? "Terima izin" : "Tolak izin"}
+        onYa={() => {
+          // Tutup pop up dulu; handleConfirm memakai keputusan dari render ini.
+          setDecision(null);
+          void handleConfirm();
+        }}
+        onBatal={() => setDecision(null)}
+      />
     </Screen>
   );
 }

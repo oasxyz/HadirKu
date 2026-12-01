@@ -153,7 +153,7 @@ export function usePayments(options: UsePaymentsOptions = {}): UsePaymentsResult
         });
       },
       (err) => {
-        Logger.error('FIRESTORE', 'USE_PAYMENTS_SNAPSHOT', err, {
+        Logger.error('PAY', 'USE_PAYMENTS_SNAPSHOT', err, {
           userId: effectiveUserId,
           fineId: normalizedFineId,
         });

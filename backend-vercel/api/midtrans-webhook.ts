@@ -9,6 +9,7 @@ import type { VercelRequest, VercelResponse } from "@vercel/node";
 
 import { applyCors } from "../lib/auth";
 import { adminDb } from "../lib/firebase-admin";
+import { kirimPushKePengguna, type PesanPush } from "../lib/expo-push";
 
 type FineStatus =
   | "pending"
@@ -293,7 +294,16 @@ export default async function handler(
 
       const currentFineStatus: FineStatus =
         isRecord(fineData) && isFineStatus(fineData.status) ? fineData.status : "pending";
-      const nextFineStatus = resolveNextFineStatus(currentFineStatus, mapped.fineStatus);
+      // Audit 30 Nov 2026: webhook dari order lama (praktikan sudah membuat order baru) tidak boleh
+      // mengubah denda, kecuali order lama itu ternyata lunas (uang sudah masuk).
+      const orderTerbaru = isRecord(fineData)
+        ? readString(fineData, "midtransOrderId") ?? readString(fineData, "orderId")
+        : null;
+      const orderLama = orderTerbaru !== null && orderTerbaru !== orderId;
+      const nextFineStatus =
+        orderLama && mapped.fineStatus !== "paid"
+          ? currentFineStatus
+          : resolveNextFineStatus(currentFineStatus, mapped.fineStatus);
 
       const paymentUpdate: {
         status: PaymentStatus;
@@ -323,7 +333,8 @@ export default async function handler(
       }
 
       // Tulis notifikasi in-app ke Firestore (tanpa push Expo dari backend) saat status mencapai hasil akhir.
-      if (mapped.notificationType && userId && fineId && currentFineStatus !== "paid") {
+      let push: PesanPush | null = null;
+      if (mapped.notificationType && userId && fineId && currentFineStatus !== "paid" && nextFineStatus !== currentFineStatus) {
         const praktikum =
           isRecord(fineData) ? readString(fineData, "praktikum") : null;
         const sessionId =
@@ -358,6 +369,7 @@ export default async function handler(
           readBy: [],
           hiddenFor: [],
         });
+        push = { userId, title, body: notifBody, type: mapped.notificationType, sessionId, fineId };
       }
 
       return {
@@ -365,8 +377,14 @@ export default async function handler(
         changed: true as const,
         paymentStatus: mapped.paymentStatus,
         fineStatus: nextFineStatus,
+        push,
       };
     });
+
+    // Push ke HP praktikan dikirim setelah transaksi berhasil (keputusan 30 Nov 2026).
+    if (txResult.found && txResult.changed && txResult.push) {
+      await kirimPushKePengguna(txResult.push);
+    }
 
     return res.status(200).json({
       received: true,

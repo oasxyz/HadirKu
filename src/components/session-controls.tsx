@@ -5,15 +5,17 @@ import { doc, serverTimestamp, writeBatch } from '@react-native-firebase/firesto
 import { router } from 'expo-router';
 import * as Location from 'expo-location';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 
+import { KOTAK_FILTER_TEBAL } from '@/components/kotak-tebal';
 import { useToast } from '@/components/toast';
 import { IlustrasiDitutup } from '@/components/ilustrasi';
 import { DeviceStatusCard, DigitBoxes, formatRupiah, shadow } from '@/components/ui';
 import { Palette, Spacing } from '@/constants/theme';
 import { useCurrentUser } from '@/context/auth-context';
 import { LembarBatalDenda } from '@/components/denda/lembar-batal-denda';
+import { PopupKonfirmasi } from '@/components/matkul/popup-konfirmasi';
 import { useFines } from '@/hooks/use-fines';
 import { useLabs } from '@/hooks/use-labs';
 import { useSessionCode } from '@/hooks/use-session-code';
@@ -75,11 +77,11 @@ export default function SessionControls({ sessionId }: { sessionId: string }) {
     // Keputusan PM (30 Nov 2026): peserta yang tidak presensi dan tidak punya izin diterima kena
     // denda alpha dengan nominal sama seperti denda telat lab ini. Berjalan di latar belakang.
     if (session) {
-      buatDendaAlpha({ ...session, status: 'ditutup' }, labSesi?.dendaPerKelambatan).catch((err) =>
+      buatDendaAlpha({ ...session, status: 'ditutup' }, labSesi?.dendaPerKelambatan, labSesi?.namaLab).catch((err) =>
         Logger.error('FIRESTORE', 'DENDA_ALPHA_TUTUP_SESI', err),
       );
     }
-  }, [sessionId, updateSession, session, labSesi?.dendaPerKelambatan]);
+  }, [sessionId, updateSession, session, labSesi?.dendaPerKelambatan, labSesi?.namaLab]);
 
   useEffect(() => {
     if (!session || session.status !== 'dibuka') return;
@@ -322,15 +324,19 @@ export default function SessionControls({ sessionId }: { sessionId: string }) {
           </>
         ) : null}
 
-        <ConfirmationModal
-          visible={confirmation === 'close'}
-          title="Tutup sesi praktikum?"
-          message={`Sebanyak ${attendanceCount} praktikan sudah tercatat hadir. Setelah ditutup, sesi tidak dapat dibuka kembali.`}
-          confirmLabel="Tutup Sesi"
-          onCancel={() => setConfirmation(null)}
-          onConfirm={confirmAction}
-          destructive
-          processing={processing}
+        {/* Pop up beranimasi gembok terkunci, sama dengan Tutup kelas di Matkul & Kelas. */}
+        <PopupKonfirmasi
+          terbuka={confirmation === 'close'}
+          jenis="kunci"
+          judul="Tutup sesi praktikum?"
+          pesan={`${attendanceCount} praktikan sudah hadir. Setelah ditutup, sesi tidak bisa dibuka lagi dan yang tidak hadir tanpa izin kena denda alpha.`}
+          labelYa="Tutup sesi"
+          onYa={() => {
+            // Tutup pop up dulu; confirmAction memakai `confirmation` dari render ini.
+            setConfirmation(null);
+            void confirmAction();
+          }}
+          onBatal={() => setConfirmation(null)}
         />
       </View>
     );
@@ -369,14 +375,18 @@ export default function SessionControls({ sessionId }: { sessionId: string }) {
         </Pressable>
       </View>
 
-      <ConfirmationModal
-        visible={confirmation === 'open'}
-        title="Buka sesi praktikum?"
-        message="Kode sesi 6 digit akan dibuat dan praktikan dapat mulai melakukan presensi."
-        confirmLabel="Buka Sesi"
-        onCancel={() => setConfirmation(null)}
-        onConfirm={confirmAction}
-        processing={processing}
+      {/* Pop up beranimasi gembok terbuka. */}
+      <PopupKonfirmasi
+        terbuka={confirmation === 'open'}
+        jenis="buka"
+        judul="Buka sesi praktikum?"
+        pesan="Kode sesi 6 digit dibuat dan praktikan bisa mulai presensi. Peserta diberi tahu lewat notifikasi."
+        labelYa="Buka sesi"
+        onYa={() => {
+          setConfirmation(null);
+          void confirmAction();
+        }}
+        onBatal={() => setConfirmation(null)}
       />
     </>
   );
@@ -429,7 +439,7 @@ function SessionFinesCard({
                 accessibilityRole="button"
                 accessibilityState={{ selected: terpilih }}
                 accessibilityLabel={`${k.label} ${jumlah[k.key]} denda, ketuk untuk menyaring`}
-                style={({ pressed }) => [styles.dendaKotak, terpilih && styles.dendaKotakPilih, pressed && styles.pressed]}>
+                style={({ pressed }) => [styles.dendaKotak, terpilih && styles.dendaKotakPilih, pressed && styles.dendaKotakDitekan]}>
                 <Text style={[styles.dendaKotakAngka, { color: terpilih ? '#FFFFFF' : k.warna }]}>{jumlah[k.key]}</Text>
                 <Text style={[styles.dendaKotakLabel, terpilih && { color: '#FFFFFF' }]}>{k.label}</Text>
               </Pressable>
@@ -450,57 +460,64 @@ function SessionFinesCard({
           {filter ? 'Tidak ada denda dengan status ini.' : 'Belum ada presensi atau denda pada sesi ini.'}
         </Text>
       ) : (
-        <View style={{ gap: 8 }}>
-          {tampil.map((row) => {
+        // Daftar ringkas: satu kartu, baris dipisah garis tipis. Ketuk baris → Detail Tagihan;
+        // "Batalkan" berupa tautan kecil di samping status (audit 30 Nov 2026: hemat tempat).
+        <View style={styles.dendaDaftar}>
+          {tampil.map((row, i) => {
             const fine = row.fine;
             const meta = fine ? STATUS_DENDA[fine.status] : null;
+            const bisaBatal = Boolean(fine && onBatal && dendaBisaDibatalkan(fine.status));
+            // Tiga baris memakai lebar penuh: nama & nominal, keterangan, lalu status & Batalkan.
             const isi = (
-              <>
-                <View style={{ flex: 1, gap: 2 }}>
+              <View style={{ flex: 1, gap: 3 }}>
+                <View style={styles.dendaAtas}>
                   <Text style={styles.dendaNama} numberOfLines={1}>
                     {row.nama}
                   </Text>
-                  <Text style={styles.dendaKet} numberOfLines={1}>
-                    {row.nim ? `${row.nim} · ` : ''}
-                    {fine ? keteranganDenda(fine) : 'Hadir tepat waktu'}
-                  </Text>
-                </View>
-                {fine && meta ? (
-                  <View style={{ alignItems: 'flex-end', gap: 2 }}>
+                  {fine ? (
                     <Text style={[styles.dendaNominal, fine.status === 'cancelled' && styles.coret]}>
                       {formatRupiah(fine.nominal)}
                     </Text>
-                    <Text style={[styles.dendaStatus, { color: meta.warna }]}>{meta.label}</Text>
+                  ) : (
+                    <Text style={styles.dendaTanpa}>Tanpa denda</Text>
+                  )}
+                </View>
+                <Text style={styles.dendaKet} numberOfLines={1}>
+                  {row.nim ? `${row.nim} · ` : ''}
+                  {fine ? keteranganDenda(fine) : 'Hadir tepat waktu'}
+                </Text>
+                {fine && meta ? (
+                  <View style={styles.dendaAtas}>
+                    <Text style={[styles.dendaStatus, { color: meta.warna }]}>
+                      {fine.status === 'processing' ? 'Sedang dibayar' : meta.label}
+                    </Text>
+                    {bisaBatal ? (
+                      <Pressable
+                        onPress={() => onBatal?.(fine, row.nama)}
+                        hitSlop={8}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Batalkan denda ${row.nama}`}
+                        style={({ pressed }) => [styles.batalTombol, pressed && styles.batalTombolDitekan]}>
+                        <Text style={styles.batalTombolTeks}>Batalkan denda</Text>
+                      </Pressable>
+                    ) : null}
                   </View>
-                ) : (
-                  <Text style={styles.dendaTanpa}>Tanpa denda</Text>
-                )}
-              </>
-            );
-            return (
-              <View key={row.userId} style={{ gap: 4 }}>
-                {fine ? (
-                  // Ketuk baris → Detail Tagihan (mode pemantauan staf).
-                  <Pressable
-                    onPress={() => router.push({ pathname: '/tagihan/[fineId]', params: { fineId: fine.id } })}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Detail tagihan ${row.nama}`}
-                    style={({ pressed }) => [styles.dendaBaris, styles.dendaBarisAda, pressed && styles.ditekan]}>
-                    {isi}
-                  </Pressable>
-                ) : (
-                  <View style={styles.dendaBaris}>{isi}</View>
-                )}
-                {fine && onBatal && dendaBisaDibatalkan(fine.status) ? (
-                  <Pressable
-                    onPress={() => onBatal(fine, row.nama)}
-                    hitSlop={6}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Batalkan denda ${row.nama}`}
-                    style={styles.batalBaris}>
-                    <Text style={styles.batalTeks}>Batalkan denda</Text>
-                  </Pressable>
                 ) : null}
+              </View>
+            );
+            const gayaBaris = [styles.dendaBarisRingkas, i > 0 && styles.dendaGaris];
+            return fine ? (
+              <Pressable
+                key={row.userId}
+                onPress={() => router.push({ pathname: '/tagihan/[fineId]', params: { fineId: fine.id } })}
+                accessibilityRole="button"
+                accessibilityLabel={`Detail tagihan ${row.nama}`}
+                style={({ pressed }) => [...gayaBaris, pressed && styles.barisDitekan]}>
+                {isi}
+              </Pressable>
+            ) : (
+              <View key={row.userId} style={gayaBaris}>
+                {isi}
               </View>
             );
           })}
@@ -534,52 +551,6 @@ const STATUS_DENDA: Record<FineStatus, { label: string; warna: string }> = {
   expired: { label: 'Kedaluwarsa', warna: Palette.danger },
 };
 
-function ConfirmationModal({
-  visible,
-  title,
-  message,
-  confirmLabel,
-  onCancel,
-  onConfirm,
-  destructive = false,
-  processing = false,
-}: {
-  visible: boolean;
-  title: string;
-  message: string;
-  confirmLabel: string;
-  onCancel: () => void;
-  onConfirm: () => void;
-  destructive?: boolean;
-  processing?: boolean;
-}) {
-  return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
-      <View style={styles.modalOverlay}>
-        <View style={styles.modalCard}>
-          <Text style={styles.modalTitle}>{title}</Text>
-          <Text style={styles.modalMessage}>{message}</Text>
-          <View style={styles.modalActions}>
-            <Pressable onPress={onCancel} disabled={processing} style={styles.cancelButton}>
-              <Text style={styles.cancelText}>Batal</Text>
-            </Pressable>
-            <Pressable
-              onPress={onConfirm}
-              disabled={processing}
-              style={[styles.confirmButton, destructive && styles.confirmDanger]}>
-              {processing ? (
-                <ActivityIndicator size="small" color="#FFFFFF" />
-              ) : (
-                <Text style={styles.buttonText}>{confirmLabel}</Text>
-              )}
-            </Pressable>
-          </View>
-        </View>
-      </View>
-    </Modal>
-  );
-}
-
 const GARIS_TEBAL = '#E2DCEB';
 
 const styles = StyleSheet.create({
@@ -596,19 +567,11 @@ const styles = StyleSheet.create({
   dendaJudul: { color: Palette.text, fontSize: 16, fontWeight: '700' },
   dendaSub: { color: Palette.textSecondary, fontSize: 12, lineHeight: 17 },
   dendaKotakBaris: { flexDirection: 'row', gap: 8 },
-  dendaKotak: {
-    alignItems: 'center',
-    backgroundColor: '#F7F6FB',
-    borderColor: Palette.border,
-    borderRadius: 18,
-    borderWidth: 1,
-    flex: 1,
-    gap: 2,
-    paddingVertical: 12,
-  },
-  dendaKotakPilih: { backgroundColor: Palette.ink, borderColor: Palette.ink },
-  dendaKotakAngka: { fontSize: 22, fontWeight: '700' },
-  dendaKotakLabel: { color: Palette.textSecondary, fontSize: 11, fontWeight: '600' },
+  dendaKotak: KOTAK_FILTER_TEBAL.kotak,
+  dendaKotakPilih: KOTAK_FILTER_TEBAL.terpilih,
+  dendaKotakDitekan: KOTAK_FILTER_TEBAL.ditekan,
+  dendaKotakAngka: { ...KOTAK_FILTER_TEBAL.angka, fontSize: 22 },
+  dendaKotakLabel: KOTAK_FILTER_TEBAL.label,
   dendaBaris: {
     alignItems: 'center',
     backgroundColor: '#F7F6FB',
@@ -621,8 +584,32 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
   },
   dendaBarisAda: { backgroundColor: '#FFFFFF' },
+  dendaDaftar: {
+    backgroundColor: '#FFFFFF',
+    borderColor: Palette.border,
+    borderRadius: 18,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  dendaBarisRingkas: { flexDirection: 'row', paddingHorizontal: 14, paddingVertical: 12 },
+  dendaGaris: { borderTopColor: Palette.border, borderTopWidth: 1 },
+  barisDitekan: { backgroundColor: '#F7F6FB' },
+  dendaAtas: { alignItems: 'center', flexDirection: 'row', gap: 10, justifyContent: 'space-between' },
+  // Tombol putih tebal seperti semula, versi kecil supaya baris tetap ringkas.
+  batalTombol: {
+    backgroundColor: '#FFFFFF',
+    borderColor: GARIS_TEBAL,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    boxShadow: `0 2px 0 ${GARIS_TEBAL}`,
+    marginBottom: 2,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  batalTombolDitekan: { boxShadow: 'none', transform: [{ translateY: 2 }] },
+  batalTombolTeks: { color: Palette.text, fontSize: 11.5, fontWeight: '700' },
   ditekan: { transform: [{ scale: 0.98 }] },
-  dendaNama: { color: Palette.text, fontSize: 14, fontWeight: '700' },
+  dendaNama: { color: Palette.text, flexShrink: 1, fontSize: 14, fontWeight: '700' },
   dendaKet: { color: Palette.textSecondary, fontSize: 11.5 },
   dendaNominal: { color: Palette.text, fontSize: 13.5, fontWeight: '700' },
   coret: { color: Palette.textMuted, textDecorationLine: 'line-through' },
@@ -787,6 +774,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   batalTeks: { color: Palette.text, fontSize: 12, fontWeight: '700' },
+  batalTeksMati: { color: Palette.textMuted, fontSize: 12, fontWeight: '600' },
   fineRowMoney: {
     alignSelf: 'flex-end',
   },
