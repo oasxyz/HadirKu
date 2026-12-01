@@ -24,6 +24,9 @@ interface BulkInsertScrollProps {
   rows: BulkDraftRow[];
   knownLabs: { id: string; namaLab: string }[];
   onChangeRows: (next: BulkDraftRow[]) => void;
+  /** Simpan baris siap ke Firestore (tombol yang sama dengan tombol Simpan di bawah daftar). */
+  onSimpan: () => void;
+  menyimpan: boolean;
 }
 
 export function BulkInsertScroll({
@@ -31,6 +34,8 @@ export function BulkInsertScroll({
   rows,
   knownLabs,
   onChangeRows,
+  onSimpan,
+  menyimpan,
 }: BulkInsertScrollProps) {
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [modalError, setModalError] = useState<string | null>(null);
@@ -58,6 +63,12 @@ export function BulkInsertScroll({
   const knownLabIds = knownLabs.map((l) => l.id);
 
   const countInvalid = rows.filter((r) => !r.valid && r.decision !== 'rejected').length;
+  // Baris valid yang belum berstatus siap (mis. sempat ditolak). Baris valid hasil baca CSV sudah
+  // otomatis Diterima, jadi bila jumlahnya 0 tombol massal langsung menjadi tombol Simpan.
+  const countBisaDiterima = rows.filter(
+    (r) => r.valid && r.decision !== 'accepted' && r.decision !== 'edited',
+  ).length;
+  const countSiap = rows.filter((r) => r.valid && (r.decision === 'accepted' || r.decision === 'edited')).length;
 
   function openEditModal(row: BulkDraftRow) {
     setEditingIndex(row.rowIndex);
@@ -250,12 +261,30 @@ export function BulkInsertScroll({
           ))}
         </View>
         <View style={styles.massal}>
-          <Pressable
-            onPress={handleAcceptAllValid}
-            accessibilityRole="button"
-            style={({ pressed }) => [styles.massalTombol, styles.tombolBarisHitam, pressed && styles.tombolDitekan]}>
-            <Text style={[styles.tombolBarisTeks, { color: '#FFFFFF' }]}>Terima semua valid</Text>
-          </Pressable>
+          {countBisaDiterima > 0 ? (
+            <Pressable
+              onPress={handleAcceptAllValid}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.massalTombol, styles.tombolBarisHitam, pressed && styles.tombolDitekan]}>
+              <Text style={[styles.tombolBarisTeks, { color: '#FFFFFF' }]}>Terima {countBisaDiterima} baris valid</Text>
+            </Pressable>
+          ) : (
+            <Pressable
+              onPress={onSimpan}
+              disabled={countSiap === 0 || menyimpan}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: countSiap === 0 || menyimpan, busy: menyimpan }}
+              style={({ pressed }) => [
+                styles.massalTombol,
+                styles.tombolBarisHitam,
+                (countSiap === 0 || menyimpan) && { opacity: 0.5 },
+                pressed && styles.tombolDitekan,
+              ]}>
+              <Text style={[styles.tombolBarisTeks, { color: '#FFFFFF' }]}>
+                {menyimpan ? 'Menyimpan…' : `Simpan ${countSiap} baris siap`}
+              </Text>
+            </Pressable>
+          )}
           {countInvalid > 0 ? (
             <Pressable
               onPress={handleRejectAllInvalid}
