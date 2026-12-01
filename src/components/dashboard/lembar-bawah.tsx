@@ -4,7 +4,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Keyboard, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Palette } from '@/constants/theme';
@@ -113,26 +113,6 @@ function IsiLembar({
   );
 }
 
-/** Titik magenta berdenyut, penanda "sedang mengajar". Diam bila Kurangi gerakan aktif. */
-function TitikHidup() {
-  const kurangiGerak = useReducedMotion();
-  const denyut = useSharedValue(0);
-  useEffect(() => {
-    if (kurangiGerak) return;
-    denyut.set(withRepeat(withTiming(1, { duration: 1100, easing: Easing.out(Easing.quad) }), -1, false));
-  }, [denyut, kurangiGerak]);
-  const gayaCincin = useAnimatedStyle(() => ({
-    opacity: 1 - denyut.get(),
-    transform: [{ scale: 1 + denyut.get() * 1.4 }],
-  }));
-  return (
-    <View style={styles.titikWadah}>
-      <Animated.View style={[styles.titikCincin, gayaCincin]} />
-      <View style={styles.titik} />
-    </View>
-  );
-}
-
 /** Satu asprak: ubin tebal seperti ubin asprak di lembar kelas Matkul & Kelas. */
 function Baris({ judul, sub, mengajar }: { judul: string; sub: string; mengajar: boolean }) {
   return (
@@ -146,10 +126,7 @@ function Baris({ judul, sub, mengajar }: { judul: string; sub: string; mengajar:
         </Text>
       </View>
       {mengajar ? (
-        <View style={styles.status}>
-          <TitikHidup />
-          <Text style={styles.statusTeks}>Mengajar</Text>
-        </View>
+        <Text style={styles.statusTeks}>Mengajar</Text>
       ) : null}
     </View>
   );
@@ -250,9 +227,5 @@ const styles = StyleSheet.create({
   barisMengajar: { borderColor: Palette.ink, boxShadow: `0 3px 0 ${Palette.ink}` },
   barisJudul: { color: Palette.text, fontSize: 14, fontWeight: '700' },
   barisSub: { color: Palette.textMuted, fontSize: 11.5 },
-  status: { alignItems: 'center', flexDirection: 'row', gap: 7 },
   statusTeks: { color: Palette.primary, fontSize: 11.5, fontWeight: '700' },
-  titikWadah: { alignItems: 'center', height: 10, justifyContent: 'center', width: 10 },
-  titik: { backgroundColor: Palette.primary, borderRadius: 5, height: 8, width: 8 },
-  titikCincin: { backgroundColor: Palette.primary, borderRadius: 5, height: 8, position: 'absolute', width: 8 },
 });

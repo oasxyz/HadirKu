@@ -275,7 +275,14 @@ export default function BulkImportScreen() {
               />
               {activeFileName ? <Text style={styles.fileCaption}>Sumber berkas: {activeFileName}</Text> : null}
 
-              <BulkInsertScroll kind={kind} rows={activeRows} knownLabs={knownLabs} onChangeRows={updateActiveRows} />
+              <BulkInsertScroll
+                kind={kind}
+                rows={activeRows}
+                knownLabs={knownLabs}
+                onChangeRows={updateActiveRows}
+                onSimpan={handleCommitBatch}
+                menyimpan={saving}
+              />
 
               <TombolTebal
                 label={saving ? 'Menyimpan ke Firestore…' : `Simpan ${readyCount} ${labelJenis} Terpilih`}

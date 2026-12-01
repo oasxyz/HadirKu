@@ -458,7 +458,8 @@ const styles = StyleSheet.create({
   },
   pintasanDitekan: { backgroundColor: Palette.ink, borderColor: Palette.ink },
   pintasanTeks: { color: Palette.textSecondary, fontSize: 13, fontWeight: '700' },
-  filterRow: { gap: 8, paddingBottom: 3, paddingTop: 2 },
+  // Pil melebar rata bila semua muat, jadi tidak ada ruang kosong di kanan; bila tidak muat, tetap digeser.
+  filterRow: { flexGrow: 1, gap: 8, paddingBottom: 3, paddingTop: 2 },
   filter: {
     alignItems: 'center',
     backgroundColor: '#FFFFFF',
@@ -466,8 +467,12 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     borderWidth: 2,
     boxShadow: `0 3px 0 ${GARIS}`,
+    flexBasis: 'auto',
     flexDirection: 'row',
+    flexGrow: 1,
+    flexShrink: 0,
     gap: 6,
+    justifyContent: 'center',
     minHeight: 38,
     paddingHorizontal: 14,
   },

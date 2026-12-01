@@ -3,13 +3,15 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 
+import { ChipInfo } from '@/components/chip-info';
 import { IlustrasiLab, IlustrasiPapanKlip } from '@/components/ilustrasi';
+import { KotakTebal } from '@/components/kotak-tebal';
 import { formatRupiah, shadow } from '@/components/ui';
 import { Palette } from '@/constants/theme';
 import type { Session } from '@/types';
-import { formatTanggalSingkat } from '@/utils/format';
+import { formatRentangJam, formatTanggalSingkat } from '@/utils/format';
 
-import { jamTitik, type RingkasanDenda, type RingkasanLab } from './data-dashboard';
+import { type RingkasanDenda, type RingkasanLab } from './data-dashboard';
 import { IlustrasiTagihan, MiniAsprak, MiniLab, MiniPraktikan } from './ilustrasi-dashboard';
 
 /** Angka yang menghitung naik saat pertama tampil (diam bila "Kurangi gerakan" aktif). */
@@ -90,21 +92,17 @@ export function KartuBerlangsung({
               accessibilityLabel={`${s.praktikum} ${s.kelasLab}, hadir ${h} dari ${n}. Ketuk untuk detail.`}
               style={({ pressed }) => [styles.feat, styles.featGradien, { width: lebar || undefined }, pressed && styles.ditekan]}>
               <View style={styles.featTeks}>
-                {total > 1 ? (
-                  <View style={styles.kotakStatus}>
-                    <Text style={styles.kotakStatusTeks}>
-                      {i + 1}/{total}
-                    </Text>
-                  </View>
-                ) : null}
+                <KotakTebal label={total > 1 ? `Berlangsung ${i + 1}/${total}` : 'Berlangsung'} nada="magenta" />
                 <Text style={styles.featJudul} numberOfLines={2}>
-                  {s.praktikum} {s.kelasLab}
+                  {s.praktikum}
                 </Text>
-                <Pil tebal>
-                  {jamTitik(s.jamMulai)} - {jamTitik(s.jamSelesai)}
-                </Pil>
-                <Pil>{formatTanggalSingkat(s.tanggal)}</Pil>
-                <Pil>{namaLab(s.labId)}</Pil>
+                {/* Baris keterangan sama dengan kartu Detail Sesi (ChipInfo). */}
+                <View style={styles.featInfo}>
+                  <ChipInfo label="Waktu" nilai={formatRentangJam(s.jamMulai, s.jamSelesai)} />
+                  <ChipInfo label="Tanggal" nilai={formatTanggalSingkat(s.tanggal)} />
+                  <ChipInfo label="Kelas" nilai={s.kelasLab} />
+                  <ChipInfo label="Tempat" nilai={namaLab(s.labId)} />
+                </View>
                 <Text style={styles.featHadir}>
                   Hadir {h}/{n}
                 </Text>
@@ -277,8 +275,7 @@ const styles = StyleSheet.create({
   featJudul: { color: Palette.text, fontSize: 20, fontWeight: '600', lineHeight: 25 },
   featHadir: { color: Palette.textMuted, fontSize: 11, marginTop: 2 },
   featArt: { marginRight: -8 },
-  kotakStatus: { backgroundColor: Palette.primary, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4 },
-  kotakStatusTeks: { color: '#FFFFFF', fontSize: 11, fontWeight: '700' },
+  featInfo: { alignSelf: 'stretch', gap: 6 },
   pil: {
     backgroundColor: 'rgba(255, 255, 255, 0.85)',
     borderColor: Palette.border,

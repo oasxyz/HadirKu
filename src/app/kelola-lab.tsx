@@ -5,6 +5,7 @@ import { ActivityIndicator, KeyboardAvoidingView, Platform, StyleSheet, Text, Vi
 
 import { LembarBawah } from '@/components/dashboard/lembar-bawah';
 import { MiniLab } from '@/components/dashboard/ilustrasi-dashboard';
+import { ChipInfo } from '@/components/chip-info';
 import { IlustrasiLab, IlustrasiPapanKlip } from '@/components/ilustrasi';
 import { KartuKosong } from '@/components/kartu-kosong';
 import {
@@ -16,7 +17,6 @@ import {
   KeteranganKecil,
   PesanGalat,
   PetaRadius,
-  Pil,
   PilihSegmen,
   Preset,
   ProgresIsian,
@@ -468,10 +468,11 @@ export default function KelolaLabScreen() {
               label={`Lab ${urutanLab}/${labs.length}`}
               judul={selectedLab.namaLab}
               ilustrasi={<IlustrasiLab lebar={96} />}>
-              <View style={styles.pilBaris}>
-                <Pil tebal>{selectedLab.radiusMeter} meter</Pil>
-                <Pil>Telat {selectedLab.gracePeriodMenit ?? DEFAULT_GRACE_PERIOD_MENIT} mnt</Pil>
-                <Pil>{formatRupiah(selectedLab.dendaPerKelambatan ?? DEFAULT_DENDA_NOMINAL)}</Pil>
+              {/* Baris keterangan sama dengan kartu Detail Sesi (ChipInfo). */}
+              <View style={styles.infoLab}>
+                <ChipInfo label="Radius" nilai={`${selectedLab.radiusMeter} meter`} />
+                <ChipInfo label="Toleransi" nilai={`${selectedLab.gracePeriodMenit ?? DEFAULT_GRACE_PERIOD_MENIT} menit`} />
+                <ChipInfo label="Denda" nilai={formatRupiah(selectedLab.dendaPerKelambatan ?? DEFAULT_DENDA_NOMINAL)} />
               </View>
               <Text style={styles.idDokumen}>ID dokumen: {selectedLab.id}</Text>
             </KartuFitur>
@@ -736,7 +737,7 @@ const styles = StyleSheet.create({
   loadingText: { color: Palette.textSecondary, fontSize: 14 },
   errorCard: { backgroundColor: Palette.dangerMuted, padding: 20 },
   errorText: { color: Palette.danger, fontSize: 14, fontWeight: '500' },
-  pilBaris: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
+  infoLab: { alignSelf: 'stretch', gap: 6 },
   idDokumen: { color: Palette.textMuted, fontSize: 10.5 },
   ubinBaris: { flexDirection: 'row', gap: 10 },
   duaKolom: { flexDirection: 'row', gap: 10 },

@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 
+import { KotakTebal } from '@/components/kotak-tebal';
 import { shadow } from '@/components/ui';
 import { Palette } from '@/constants/theme';
 
@@ -28,11 +29,7 @@ export function KartuFitur({
     <View style={[styles.fitur, styles.fiturGradien]}>
       <View style={styles.fiturAtas}>
         <View style={styles.fiturTeks}>
-          {label ? (
-            <View style={styles.label}>
-              <Text style={styles.labelTeks}>{label}</Text>
-            </View>
-          ) : null}
+          {label ? <KotakTebal label={label} nada="magenta" /> : null}
           <Text style={styles.fiturJudul}>{judul}</Text>
           {children}
         </View>
@@ -84,7 +81,7 @@ export function PilihSegmen<T extends string>({
   if (gulir) {
     return (
       <View style={styles.segmen} accessibilityRole="tablist">
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 3 }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.segmenGulir}>
           {isi}
         </ScrollView>
       </View>
@@ -399,8 +396,6 @@ const styles = StyleSheet.create({
   fiturAtas: { alignItems: 'flex-end', flexDirection: 'row', gap: 4 },
   fiturTeks: { alignItems: 'flex-start', flex: 1, gap: 7 },
   fiturJudul: { color: Palette.text, fontSize: 19, fontWeight: '700', lineHeight: 24 },
-  label: { backgroundColor: Palette.primary, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4 },
-  labelTeks: { color: '#FFFFFF', fontSize: 11, fontWeight: '700' },
   pil: {
     backgroundColor: 'rgba(255, 255, 255, 0.85)',
     borderColor: Palette.border,
@@ -420,7 +415,10 @@ const styles = StyleSheet.create({
     padding: 4,
   },
   segmenItem: { alignItems: 'center', borderRadius: 999, flex: 1, justifyContent: 'center', minHeight: 42, paddingHorizontal: 2 },
-  segmenItemGulir: { flex: 0, paddingHorizontal: 16 },
+  // Item segmen gulir: mulai dari lebar teks lalu ikut melebar rata bila masih ada sisa ruang,
+  // jadi tidak ada ruang kosong besar di kanan saat semua lab muat di layar.
+  segmenGulir: { flexGrow: 1, gap: 3 },
+  segmenItemGulir: { flexBasis: 'auto', flexGrow: 1, flexShrink: 0, paddingHorizontal: 14 },
   segmenAktif: { backgroundColor: Palette.ink },
   segmenTeks: { color: Palette.textSecondary, fontSize: 13, fontWeight: '700' },
   segmenTeksAktif: { color: '#FFFFFF' },
