@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 
+import { KotakTebal } from '@/components/kotak-tebal';
 import { shadow } from '@/components/ui';
 import { Palette } from '@/constants/theme';
 
@@ -28,11 +29,7 @@ export function KartuFitur({
     <View style={[styles.fitur, styles.fiturGradien]}>
       <View style={styles.fiturAtas}>
         <View style={styles.fiturTeks}>
-          {label ? (
-            <View style={styles.label}>
-              <Text style={styles.labelTeks}>{label}</Text>
-            </View>
-          ) : null}
+          {label ? <KotakTebal label={label} nada="magenta" /> : null}
           <Text style={styles.fiturJudul}>{judul}</Text>
           {children}
         </View>
@@ -399,8 +396,6 @@ const styles = StyleSheet.create({
   fiturAtas: { alignItems: 'flex-end', flexDirection: 'row', gap: 4 },
   fiturTeks: { alignItems: 'flex-start', flex: 1, gap: 7 },
   fiturJudul: { color: Palette.text, fontSize: 19, fontWeight: '700', lineHeight: 24 },
-  label: { backgroundColor: Palette.primary, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4 },
-  labelTeks: { color: '#FFFFFF', fontSize: 11, fontWeight: '700' },
   pil: {
     backgroundColor: 'rgba(255, 255, 255, 0.85)',
     borderColor: Palette.border,
