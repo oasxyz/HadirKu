@@ -61,3 +61,4 @@ backend-vercel/.env.local
 # Firebase debug logs
 firebase-debug.log
 firebase-debug.*.log
+.vercel

@@ -12,6 +12,14 @@
     "sourceMap": true,
     "outDir": "dist"
   },
-  "include": ["api/**/*", "lib/**/*"],
-  "exclude": ["node_modules", "dist", ".vercel"]
+  "include": [
+    "api/**/*",
+    "lib/**/*"
+  ],
+  "exclude": [
+    "node_modules",
+    "dist",
+    ".vercel"
+  ],
+  "extends": "expo/tsconfig.base"
 }

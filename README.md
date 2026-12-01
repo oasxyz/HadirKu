@@ -40,7 +40,7 @@ Aplikasi mendukung tiga peran:
 7. **AI Analisis Sentimen Alasan Izin** — label `positif`/`netral`/`negatif` sebagai bantuan Asprak
 8. **Perbaikan dari Sprint 3** — auto-hapus sesi selesai, floating button presensi, keyboard-aware form
 
-Rincian lengkap: [docs/SRS Sprint 4.md](docs/SRS%20Sprint%204.md).
+Rincian lengkap ada di dokumen SRS Sprint 4 (disimpan terpisah di luar repo).
 
 ## Tech Stack
 
@@ -95,7 +95,6 @@ HadirKu/
 │   ├── api/                    # Endpoint HTTP
 │   ├── lib/                    # firebase-admin, midtrans client
 │   └── vercel.json             # Konfigurasi region & function
-├── docs/                       # SRS Sprint 2, 3, 4 + pembagian tugas
 ├── scripts/                    # Seeder uji & helper
 ├── plugins/                    # Config plugin Expo (Firebase BoM)
 ├── assets/                     # Gambar, font
@@ -283,7 +282,7 @@ Sebelum demo:
 
 - Setiap fitur di branch `feature/<nama>`. Jangan push langsung ke `main`.
 - Format commit: `git commit -m "feat(scope): deskripsi"`. Satu commit satu perubahan.
-- Kerjakan hanya berkas milik PIC masing-masing (lihat `docs/Pembagian SRS Sprint 4.md`).
+- Kerjakan hanya berkas milik PIC masing-masing (lihat dokumen pembagian tugas dari PM).
 - `src/app/_layout.tsx`: edit hanya di blok komentar SRS sendiri, `import` tetap di paling atas.
 - Butuh tipe data, koleksi Firestore, atau paket baru: lapor PM dulu.
 - Pasang paket **hanya** dengan `npx expo install <nama-paket>` (bukan `npm install`).
