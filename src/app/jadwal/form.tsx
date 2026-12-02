@@ -189,24 +189,28 @@ function JadwalFormContent({
   const opsiKelas = opsiFormSesi(daftarKelas, currentUser?.id ?? '', isAslabLike(currentUser?.role));
   const kelasTerpilih = opsiKelas.kelasDari(praktikum, kelasLab);
 
-  // Aslab membuatkan sesi untuk asprak pengampu kelas (atau dirinya sendiri).
-  const sayaAslab = isAslabLike(currentUser?.role);
+  // Aslab membuatkan sesi untuk asprak pengampu kelas.
   const { asprakList } = useAsprakList();
-  const opsiPengajar = [
-    ...(kelasTerpilih?.asprakIds ?? [])
-      .map((id) => asprakList.find((a) => a.id === id))
-      .filter((a): a is NonNullable<typeof a> => Boolean(a))
-      .map((a) => ({ label: a.nama, value: a.id })),
-    ...(currentUser ? [{ label: `${currentUser.nama} (saya)`, value: currentUser.id }] : []),
-  ];
+  // Revisi presentasi 2 Des 2026: pengajar selalu asprak (hanya asprak yang buka/tutup sesi), jadi
+  // aslab tidak lagi bisa memilih dirinya sendiri. Bawaan: pengampu kelas; bila kelas belum punya
+  // pengampu, semua asprak bisa dipilih.
+  const pengampuKelas = (kelasTerpilih?.asprakIds ?? [])
+    .map((id) => asprakList.find((a) => a.id === id))
+    .filter((a): a is NonNullable<typeof a> => Boolean(a));
+  const opsiPengajar = (pengampuKelas.length > 0 ? pengampuKelas : asprakList).map((a) => ({
+    label: a.nama,
+    value: a.id,
+  }));
   const [pengajarDipilih, setPengajarDipilih] = useState<string | null>(null);
   // Bawaan: asprak pengampu pertama; pilihan lama tidak berlaku bila kelas berganti.
   const pengajarId =
     pengajarDipilih && opsiPengajar.some((o) => o.value === pengajarDipilih)
       ? pengajarDipilih
-      : (opsiPengajar[0]?.value ?? currentUser?.id ?? '');
-  const pengajarNama =
-    pengajarId === currentUser?.id ? (currentUser?.nama ?? '') : (asprakList.find((a) => a.id === pengajarId)?.nama ?? '');
+      : (opsiPengajar[0]?.value ?? '');
+  // Saat edit, pengajar sesi tidak berubah: pakai yang tersimpan di dokumen sesi.
+  const pengajarNama = isEdit
+    ? (initial?.asistenNama ?? '')
+    : (asprakList.find((a) => a.id === pengajarId)?.nama ?? '');
   const tanpaKelasDiampu = kelasSiap && opsiKelas.praktikum !== null && opsiKelas.praktikum.length === 0;
 
   // Opsi dropdown praktikum; nama lama di luar daftar tetap muncul saat sesi diubah.
@@ -264,6 +268,7 @@ function JadwalFormContent({
       if (tanpaKelasDiampu && !isEdit) return 'Kamu belum mengampu kelas mana pun. Minta aslab mengatur di Matkul & Kelas.';
       if (!praktikum.trim()) return 'Pilih nama praktikum';
       if (!kelasLab) return 'Pilih kelas praktikum';
+      if (!isEdit && !pengajarId) return 'Belum ada asprak. Tambahkan asprak dulu lewat Bulk Import.';
     }
     if (l === 2) {
       if (!labId) return 'Laboratorium wajib dipilih';
@@ -287,13 +292,10 @@ function JadwalFormContent({
         jamSelesai: timeToHm(jamSelesaiDate),
       };
       // Asisten hanya bisa mengajar satu sesi pada satu waktu, di lab mana pun.
-      const idPengajar = sayaAslab && !isEdit ? pengajarId : currentUser?.id;
+      const idPengajar = isEdit ? initial?.asistenId : pengajarId;
       const bentrokSendiri = idPengajar ? cariBentrokAsisten(semuaSesi, idPengajar, rencana, sessionId) : null;
       if (bentrokSendiri) {
-        if (idPengajar !== currentUser?.id) {
-          return `${pengajarNama || 'Asprak ini'} sudah mengajar ${bentrokSendiri.praktikum} ${bentrokSendiri.kelasLab} pukul ${bentrokSendiri.jamMulai}–${bentrokSendiri.jamSelesai} di hari yang sama. Pilih jam lain.`;
-        }
-        return `Kamu sudah mengajar ${bentrokSendiri.praktikum} ${bentrokSendiri.kelasLab} pukul ${bentrokSendiri.jamMulai}–${bentrokSendiri.jamSelesai} di hari yang sama. Pilih jam lain.`;
+        return `${pengajarNama || 'Asprak ini'} sudah mengajar ${bentrokSendiri.praktikum} ${bentrokSendiri.kelasLab} pukul ${bentrokSendiri.jamMulai}–${bentrokSendiri.jamSelesai} di hari yang sama. Pilih jam lain.`;
       }
       // Satu kelas hanya satu sesi di jam yang sama, termasuk sesi buatan rekan pengampu.
       const kelasId = kelasTerpilih?.id ?? initial?.kelasId;
@@ -397,7 +399,7 @@ function JadwalFormContent({
           'Perubahan disimpan'
         );
       } else {
-        await createSession(payload, sayaAslab ? { id: pengajarId, nama: pengajarNama } : undefined);
+        await createSession(payload, { id: pengajarId, nama: pengajarNama });
         tampilkanToast('Sesi siap dibuka sesuai jadwal.', 'sukses', 'Sesi praktikum dibuat');
       }
 
@@ -476,7 +478,7 @@ function JadwalFormContent({
             </View>
 
             {/* Aslab: pilih asprak yang mengajar sesi ini (bawaan: pengampu pertama kelas). */}
-            {sayaAslab && !isEdit && kelasLab ? (
+            {!isEdit && kelasLab ? (
               <View>
                 <SelectField
                   label="Asprak Pengajar"
@@ -490,7 +492,7 @@ function JadwalFormContent({
                 <Text style={styles.kelasInfo}>
                   {kelasTerpilih && kelasTerpilih.asprakIds.length > 0
                     ? 'Sesi tampil di Beranda asprak ini dan semua pengampu kelasnya.'
-                    : 'Kelas ini belum punya asprak; atur di Matkul & Kelas atau ajar sendiri.'}
+                    : 'Kelas ini belum punya asprak pengampu; pilih asprak mana pun atau atur di Matkul & Kelas.'}
                 </Text>
               </View>
             ) : null}
