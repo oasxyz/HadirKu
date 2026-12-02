@@ -250,28 +250,33 @@ service cloud.firestore {
       // Praktikan hanya membaca sesi yang memuat dirinya di pesertaIds; staf lab membaca sesi operasional.
       allow read: if isAsisten() || isPeserta(resource.data);
 
-      // Asprak membuat sesi untuk dirinya sendiri; aslab boleh membuatkan sesi untuk asprak mana pun.
-      allow create: if isAsisten()
-        && (isAslab() || request.resource.data.asistenId == request.auth.uid)
+      // Refactor Sprint 5: hanya aslab yang boleh membuat sesi (asprak kini hanya buka/tutup).
+      allow create: if isAslab()
         && request.resource.data.asistenId is string
-        && request.resource.data.asistenNama is string
-        // Matkul & Kelas: aslab bebas; asprak wajib menautkan kelas yang dia ampu.
-        && (isAslab()
-            || ('kelasId' in request.resource.data
-                && pengampuKelas(request.resource.data.kelasId)));
+        && request.resource.data.asistenNama is string;
 
       allow update: if (
-        // (a) Pembuat sesi atau asprak pengampu kelasnya (Matkul & Kelas) mengelola jadwal &
-        //     transisi maju status sesi (belum_dibuka -> dibuka -> ditutup). Pembuat tidak berubah.
-        (isAsisten()
-          && pengelolaSesi(resource.data)
+        // (a) Aslab: mengelola seluruh jadwal + transisi status maju. Pembuat tidak berubah.
+        (isAslab()
           && request.resource.data.asistenId == resource.data.asistenId
           && (
             request.resource.data.status == resource.data.status
             || (resource.data.status == 'belum_dibuka' && request.resource.data.status == 'dibuka')
             || (resource.data.status == 'dibuka' && request.resource.data.status == 'ditutup')
           ))
-        // (b) SRS4-01: Aslab menyinkronkan pesertaIds pada sesi masa depan ('belum_dibuka')
+        // (b) Refactor Sprint 5: Asprak pengampu/pengajar HANYA boleh mengubah status
+        //     (belum_dibuka -> dibuka -> ditutup). Field yang boleh ikut berubah terbatas pada
+        //     metadata sesi buka/tutup (updatedAt, asistenCoords dari posisi saat buka sesi).
+        //     Jadwal, lab, peserta, dsb. tetap terkunci.
+        || (isAsprak()
+          && pengelolaSesi(resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt', 'asistenCoords'])
+          && request.resource.data.asistenId == resource.data.asistenId
+          && (
+            (resource.data.status == 'belum_dibuka' && request.resource.data.status == 'dibuka')
+            || (resource.data.status == 'dibuka' && request.resource.data.status == 'ditutup')
+          ))
+        // (c) SRS4-01: Aslab menyinkronkan pesertaIds pada sesi masa depan ('belum_dibuka')
         //     saat memindahkan kelas praktikan secara top-down atau bulk insert praktikan.
         || (isAslab()
           && resource.data.status == 'belum_dibuka'
@@ -279,9 +284,8 @@ service cloud.firestore {
           && request.resource.data.pesertaIds is list)
       );
 
-      // Audit 30 Nov 2026: hanya sesi yang belum dibuka (belum ada presensi/denda) yang boleh dihapus.
-      allow delete: if resource.data.status == 'belum_dibuka'
-        && ((isAsisten() && resource.data.asistenId == request.auth.uid) || isAslab());
+      // Refactor Sprint 5: hanya aslab yang menghapus sesi, dan hanya yang belum dibuka.
+      allow delete: if isAslab() && resource.data.status == 'belum_dibuka';
     }
 
     // =========================================================

@@ -49,8 +49,7 @@ export default function BerandaJadwalScreen() {
   const { sessions, attendances, loading, error } = useSessions();
 
   const isAsisten = isStafLab(currentUser?.role);
-
-  // Aslab melihat semua sesi; tab "Sesi saya" menyaring ke sesi yang dia ajar / kelas yang dia ampu.
+  // Refactor Sprint 5: hanya aslab yang boleh CRUD sesi; asprak cuma buka/tutup sesinya.
   const isAslab = isAslabLike(currentUser?.role);
   const [lingkup, setLingkup] = useState<'saya' | 'semua'>('saya');
   const { kelas: daftarKelas } = useKelasPraktikum();
@@ -121,7 +120,7 @@ export default function BerandaJadwalScreen() {
         </View>
 
         <View style={styles.headerActions}>
-          {isAsisten ? (
+          {isAslab ? (
             <View ref={target('tambah')} collapsable={false}>
               <RoundButton icon="add" onPress={() => router.push('/jadwal/form' as Href)} />
             </View>
@@ -153,13 +152,15 @@ export default function BerandaJadwalScreen() {
         <KartuKosong
           judul={isAsisten ? 'Belum ada sesi' : 'Belum ada jadwal'}
           pesan={
-            isAsisten
-              ? 'Buat sesi praktikum pertamamu, lalu buka sesi saat praktikum dimulai.'
+            isAslab
+              ? 'Buat sesi praktikum pertamamu, lalu asprak membuka sesinya saat praktikum dimulai.'
+              : isAsisten
+              ? 'Aslab belum membuat sesi untuk kelas yang kamu ampu. Setelah sesi dibuat, kamu bisa membukanya di sini.'
               : 'Sesi praktikum kelasmu akan muncul di sini setelah asisten membuatnya.'
           }
           ilustrasi={isAsisten ? <IlustrasiLaptop lebar={108} /> : <IlustrasiMenunggu lebar={108} />}
           aksi={
-            isAsisten
+            isAslab
               ? { label: 'Tambah sesi', icon: 'add', onPress: () => router.push('/jadwal/form' as Href) }
               : undefined
           }
