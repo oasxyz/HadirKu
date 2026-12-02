@@ -20,7 +20,7 @@ function sesi(data: Partial<Session>): Session {
   };
 }
 
-const rencana = { labId: 'lab-a', jamMulai: '07:30', jamSelesai: '09:30', asistenId: 'asprak-1', kelasId: 'kls-b1' };
+const rencana = { labId: 'lab-a', jamMulai: '07:30', jamSelesai: '09:30', asistenIds: ['asprak-1', 'asprak-3'], kelasId: 'kls-b1' };
 
 describe('tanggalMingguan', () => {
   it('membuat deret tiap 7 hari mulai tanggal awal', () => {
@@ -59,7 +59,14 @@ describe('pilahTanggalBerulang', () => {
   it('tanggal saat asprak mengajar di lab lain dilewati', () => {
     const lain = sesi({ tanggal: '2026-12-21', labId: 'lab-b' });
     expect(pilahTanggalBerulang([lain], rencana, tanggal).dilewati).toEqual([
-      { tanggal: '2026-12-21', alasan: 'asprak', dengan: lain },
+      { tanggal: '2026-12-21', alasan: 'asprak', dengan: lain, asprakId: 'asprak-1' },
+    ]);
+  });
+
+  it('pengampu kedua yang sedang mengajar juga membuat tanggal dilewati', () => {
+    const lain = sesi({ tanggal: '2026-12-14', labId: 'lab-b', asistenId: 'asprak-3' });
+    expect(pilahTanggalBerulang([lain], rencana, tanggal).dilewati).toEqual([
+      { tanggal: '2026-12-14', alasan: 'asprak', dengan: lain, asprakId: 'asprak-3' },
     ]);
   });
 

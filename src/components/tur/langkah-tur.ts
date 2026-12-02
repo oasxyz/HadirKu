@@ -194,7 +194,7 @@ const ASLAB: LangkahTur[] = [
     target: 'tambah',
     bulat: true,
     judul: 'Buat sesi',
-    isi: 'Buat sesi untuk asprak pengajarnya. Peserta otomatis semua praktikan di kelas itu.',
+    isi: 'Pilih matkul dan kelasnya. Asprak pengampu dan peserta otomatis mengikuti kelas itu.',
     ekspresi: 'kaget',
     efek: 'seru',
   },

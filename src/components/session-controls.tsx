@@ -311,7 +311,7 @@ export default function SessionControls({ sessionId }: { sessionId: string }) {
             </Pressable>
           ) : (
             <Text style={styles.cardDescription}>
-              Sesi ditutup oleh asprak pengajar ({session.asistenNama || 'asprak'}).
+              Sesi ditutup oleh asprak pengampu ({session.asistenNama || 'asprak'}).
             </Text>
           )}
         </View>
@@ -371,7 +371,7 @@ export default function SessionControls({ sessionId }: { sessionId: string }) {
           <Text style={styles.cardDescription}>
             {bolehBukaTutup
               ? keteranganBuka
-              : `Sesi dibuka oleh asprak pengajar (${session.asistenNama || 'asprak'}) saat praktikum dimulai.`}
+              : `Sesi dibuka oleh asprak pengampu (${session.asistenNama || 'asprak'}) saat praktikum dimulai.`}
           </Text>
         </View>
 

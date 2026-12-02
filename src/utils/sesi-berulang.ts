@@ -28,7 +28,8 @@ export interface RencanaBerulang {
   labId: string;
   jamMulai: string;
   jamSelesai: string;
-  asistenId: string;
+  /** Semua asprak pengampu kelas; tanggal dilewati bila salah satunya sedang mengajar. */
+  asistenIds: string[];
   kelasId?: string;
 }
 
@@ -37,6 +38,8 @@ export interface TanggalDilewati {
   alasan: AlasanLewat;
   /** Sesi yang sudah ada dan bentrok dengan rencana di tanggal ini. */
   dengan: Session;
+  /** Untuk alasan 'asprak': pengampu yang sedang mengajar di sesi itu. */
+  asprakId?: string;
 }
 
 /** Pisahkan tanggal yang bisa dibuat dan yang dilewati karena bentrok lab, asprak, atau kelas. */
@@ -50,11 +53,21 @@ export function pilahTanggalBerulang(
   for (const tanggal of daftarTanggal) {
     const r = { labId: rencana.labId, tanggal, jamMulai: rencana.jamMulai, jamSelesai: rencana.jamSelesai };
     const lab = cariBentrokLab(sessions, r);
-    const asprak = lab ? null : cariBentrokAsisten(sessions, rencana.asistenId, r);
+    let asprak: Session | null = null;
+    let asprakId: string | undefined;
+    if (!lab) {
+      for (const id of rencana.asistenIds) {
+        asprak = cariBentrokAsisten(sessions, id, r);
+        if (asprak) {
+          asprakId = id;
+          break;
+        }
+      }
+    }
     const kelas =
       lab || asprak || !rencana.kelasId ? null : cariBentrokKelas(sessions, { ...r, kelasId: rencana.kelasId });
     if (lab) dilewati.push({ tanggal, alasan: 'lab', dengan: lab });
-    else if (asprak) dilewati.push({ tanggal, alasan: 'asprak', dengan: asprak });
+    else if (asprak) dilewati.push({ tanggal, alasan: 'asprak', dengan: asprak, asprakId });
     else if (kelas) dilewati.push({ tanggal, alasan: 'kelas', dengan: kelas });
     else dibuat.push(tanggal);
   }
