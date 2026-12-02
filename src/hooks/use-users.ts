@@ -319,6 +319,8 @@ export async function pindahkanKelasPraktikan(params: {
   userId: string;
   kelasLama?: string | null;
   kelasBaru: string;
+  /** false bila pemanggil mengirim notifikasinya sendiri (mis. keputusan pengajuan pindah kelas). */
+  kirimNotif?: boolean;
 }): Promise<{ dilepasDariSesi: number; ditambahKeSesi: number }> {
   const tujuan = params.kelasBaru.trim().toUpperCase();
   const asal = (params.kelasLama ?? '').trim().toUpperCase();
@@ -388,7 +390,7 @@ export async function pindahkanKelasPraktikan(params: {
   }
 
   const ketAsal = asal ? ` dari kelas ${asal}` : '';
-  void kirimNotifikasi({
+  if (params.kirimNotif !== false) void kirimNotifikasi({
     type: 'kelas_dipindah_aslab',
     targetUserIds: [params.userId],
     title: 'Kelas praktikum dipindahkan',

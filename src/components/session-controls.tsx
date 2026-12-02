@@ -24,7 +24,7 @@ import { usePraktikanList } from '@/hooks/use-users';
 import { buatDendaAlpha } from '@/services/denda';
 import { COLLECTIONS, db } from '@/services/firebase';
 import { kirimNotifikasi, pesanSesiDibuka } from '@/services/notifications';
-import { isStafLab, type Attendance, type Fine, type FineStatus, type User } from '@/types';
+import { isAsprakLike, isStafLab, type Attendance, type Fine, type FineStatus, type User } from '@/types';
 import { dendaBisaDibatalkan, keteranganDenda } from '@/utils/denda-alpha';
 import { Logger } from '@/utils/logger';
 import { getBatasTutupSesi, sesiSudahBerakhir } from '@/utils/sesi';
@@ -44,6 +44,9 @@ interface ParticipantFineRow {
 export default function SessionControls({ sessionId }: { sessionId: string }) {
   const currentUser = useCurrentUser();
   const isStaff = isStafLab(currentUser?.role);
+  // Revisi presentasi 2 Des 2026: hanya asprak yang membuka & menutup sesi. Aslab membuat sesi
+  // dan memantau (QR, kehadiran, denda) tanpa tombol Buka/Tutup.
+  const bolehBukaTutup = isAsprakLike(currentUser?.role);
   const { sessions, attendances, updateSession } = useSessions();
   const { praktikanList } = usePraktikanList();
   const { labs } = useLabs();
@@ -84,7 +87,7 @@ export default function SessionControls({ sessionId }: { sessionId: string }) {
   }, [sessionId, updateSession, session, labSesi?.dendaPerKelambatan, labSesi?.namaLab]);
 
   useEffect(() => {
-    if (!session || session.status !== 'dibuka') return;
+    if (!bolehBukaTutup || !session || session.status !== 'dibuka') return;
 
     if (sesiSudahBerakhir(session)) {
       tutupSesi()
@@ -106,7 +109,7 @@ export default function SessionControls({ sessionId }: { sessionId: string }) {
     }, sisaWaktu);
 
     return () => clearTimeout(timer);
-  }, [session, tutupSesi, tampilkanToast]);
+  }, [bolehBukaTutup, session, tutupSesi, tampilkanToast]);
 
   const sessionAttendances = useMemo(
     () => attendances.filter((attendance) => attendance.sessionId === sessionId),
@@ -176,8 +179,8 @@ export default function SessionControls({ sessionId }: { sessionId: string }) {
 
         const generatedCode = Math.floor(100000 + Math.random() * 900000).toString();
 
-        if (!currentUser || !isStafLab(currentUser.role)) {
-          throw new Error('Hanya asisten yang dapat membuka sesi');
+        if (!currentUser || !isAsprakLike(currentUser.role)) {
+          throw new Error('Hanya asprak yang dapat membuka sesi');
         }
 
         // SRS 3.1: Atomic Batch writeBatch untuk sessions/{sessionId} dan sessionCodes/{sessionId}
@@ -300,11 +303,17 @@ export default function SessionControls({ sessionId }: { sessionId: string }) {
             </Text>
           </View>
 
-          <Pressable
-            onPress={() => setConfirmation('close')}
-            style={({ pressed }) => [styles.dangerButton, pressed && styles.pressed]}>
-            <Text style={styles.buttonText}>Tutup Sesi</Text>
-          </Pressable>
+          {bolehBukaTutup ? (
+            <Pressable
+              onPress={() => setConfirmation('close')}
+              style={({ pressed }) => [styles.dangerButton, pressed && styles.pressed]}>
+              <Text style={styles.buttonText}>Tutup Sesi</Text>
+            </Pressable>
+          ) : (
+            <Text style={styles.cardDescription}>
+              Sesi ditutup oleh asprak pengampu ({session.asistenNama || 'asprak'}).
+            </Text>
+          )}
         </View>
 
         {isStaff ? (
@@ -359,20 +368,26 @@ export default function SessionControls({ sessionId }: { sessionId: string }) {
       <View style={styles.card}>
         <View style={styles.statusCopy}>
           <Text style={styles.cardTitle}>Sesi belum dibuka</Text>
-          <Text style={styles.cardDescription}>{keteranganBuka}</Text>
+          <Text style={styles.cardDescription}>
+            {bolehBukaTutup
+              ? keteranganBuka
+              : `Sesi dibuka oleh asprak pengampu (${session.asistenNama || 'asprak'}) saat praktikum dimulai.`}
+          </Text>
         </View>
 
-        <Pressable
-          onPress={() => setConfirmation('open')}
-          disabled={!jendela.boleh}
-          accessibilityState={{ disabled: !jendela.boleh }}
-          style={({ pressed }) => [
-            styles.primaryButton,
-            !jendela.boleh && styles.buttonMati,
-            pressed && styles.pressed,
-          ]}>
-          <Text style={styles.buttonText}>Buka Sesi</Text>
-        </Pressable>
+        {bolehBukaTutup ? (
+          <Pressable
+            onPress={() => setConfirmation('open')}
+            disabled={!jendela.boleh}
+            accessibilityState={{ disabled: !jendela.boleh }}
+            style={({ pressed }) => [
+              styles.primaryButton,
+              !jendela.boleh && styles.buttonMati,
+              pressed && styles.pressed,
+            ]}>
+            <Text style={styles.buttonText}>Buka Sesi</Text>
+          </Pressable>
+        ) : null}
       </View>
 
       {/* Pop up beranimasi gembok terbuka. */}

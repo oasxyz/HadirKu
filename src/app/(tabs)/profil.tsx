@@ -19,6 +19,7 @@ import {
   usePushNotifikasi,
   type StatusPush,
 } from '@/services/notifications';
+import { batalkanSemuaPengingat } from '@/services/pengingat-sesi';
 import { useFines } from '@/hooks/use-fines';
 import { tujuanNotifikasi } from '@/utils/tujuan-notifikasi';
 import { isAslabLike, isStafLab } from '@/types';
@@ -85,6 +86,8 @@ export default function ProfilScreen() {
     // SRS3-04 / QA #7: cabut token perangkat SEBELUM keluar, supaya notifikasi akun ini
     // tidak lagi terkirim ke perangkat yang nanti dipakai akun lain.
     if (currentUser) await hapusPushToken(currentUser.id);
+    // Pengingat sesi akun ini tidak boleh muncul untuk akun lain di perangkat yang sama.
+    await batalkanSemuaPengingat();
     await signOut();
     tampilkanToast('Sampai jumpa lagi di sesi praktikum berikutnya.', 'info', 'Kamu sudah keluar');
     router.replace('/login' as Href);

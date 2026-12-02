@@ -185,11 +185,8 @@ service cloud.firestore {
               || resource.data.kelas == null
               || resource.data.kelas == ''
               || request.resource.data.get('kelas', null) == resource.data.kelas))
-        // (b) Jalur persetujuan pindah kelas oleh Asprak/Asisten pemegang (PIC B — usulan-rules-kelas.md)
-        || (isAsisten()
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['kelas'])
-          && request.auth.uid in get(/databases/$(database)/documents/pengajuanKelas/$(uid)).data.asistenIds
-          && request.resource.data.kelas == get(/databases/$(database)/documents/pengajuanKelas/$(uid)).data.kelasBaru)
+        // (b) Dihapus (revisi presentasi 2 Des 2026): pindah kelas dari pengajuan kini diputuskan
+        //     aslab, yang memakai jalur (c) di bawah. Asprak tidak lagi mengubah kelas praktikan.
         // (c) Jalur manajemen top-down & rekonsiliasi Bulk Insert oleh Aslab (SRS4-01)
         || (isAslab()
           && request.resource.data.role in ['praktikan', 'asprak', 'asisten', 'aslab'])
@@ -256,14 +253,11 @@ service cloud.firestore {
         && request.resource.data.asistenNama is string;
 
       allow update: if (
-        // (a) Aslab: mengelola seluruh jadwal + transisi status maju. Pembuat tidak berubah.
+        // (a) Aslab: mengelola seluruh jadwal. Pembuat tidak berubah. Revisi presentasi 2 Des 2026:
+        //     status sesi tidak boleh diubah aslab (buka/tutup hanya oleh asprak, cabang b).
         (isAslab()
           && request.resource.data.asistenId == resource.data.asistenId
-          && (
-            request.resource.data.status == resource.data.status
-            || (resource.data.status == 'belum_dibuka' && request.resource.data.status == 'dibuka')
-            || (resource.data.status == 'dibuka' && request.resource.data.status == 'ditutup')
-          ))
+          && request.resource.data.status == resource.data.status)
         // (b) Refactor Sprint 5: Asprak pengampu/pengajar HANYA boleh mengubah status
         //     (belum_dibuka -> dibuka -> ditutup). Field yang boleh ikut berubah terbatas pada
         //     metadata sesi buka/tutup (updatedAt, asistenCoords dari posisi saat buka sesi).
@@ -296,12 +290,13 @@ service cloud.firestore {
         && (resource == null || resource.data.asistenId == request.auth.uid || isAslab()
             || pengelolaSesi(get(/databases/$(database)/documents/sessions/$(sessionId)).data));
 
-      allow create: if isAsisten()
+      // Revisi presentasi 2 Des 2026: kode dibuat saat buka sesi, jadi hanya asprak yang menulis.
+      allow create: if isAsprak()
         && request.resource.data.asistenId == request.auth.uid
         && request.resource.data.kode is string
         && request.resource.data.kode.size() == 6;
 
-      allow update: if isAsisten()
+      allow update: if isAsprak()
         && (resource.data.asistenId == request.auth.uid
             || pengelolaSesi(get(/databases/$(database)/documents/sessions/$(sessionId)).data))
         && request.resource.data.asistenId == request.auth.uid;
@@ -376,10 +371,9 @@ service cloud.firestore {
     // 8. Koleksi Pengajuan Pindah Kelas (PIC B — Annis, dipertahankan penuh)
     // =========================================================
     match /pengajuanKelas/{uid} {
-      allow read: if signedIn() && (
-        request.auth.uid == uid
-        || (isAsisten() && (resource == null || request.auth.uid in resource.data.asistenIds))
-      );
+      // Revisi presentasi 2 Des 2026: pengajuan pindah kelas diputuskan aslab (bukan asprak lagi),
+      // karena menerima pindah kelas ikut mengubah peserta sesi mendatang (hak aslab).
+      allow read: if signedIn() && (request.auth.uid == uid || isAslab());
 
       allow create: if isPraktikan() && request.auth.uid == uid
         && request.resource.data.userId == uid
@@ -394,8 +388,7 @@ service cloud.firestore {
           && request.resource.data.status == 'menunggu'
           && request.resource.data.kelasBaru is string
           && request.resource.data.asistenIds is list)
-        || (isAsisten()
-          && request.auth.uid in resource.data.asistenIds
+        || (isAslab()
           && resource.data.status == 'menunggu'
           && request.resource.data.status in ['diterima', 'ditolak']
           && request.resource.data.diff(resource.data).affectedKeys()

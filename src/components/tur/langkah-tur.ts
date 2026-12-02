@@ -126,22 +126,15 @@ const PRAKTIKAN: LangkahTur[] = [
   penutup('Siap praktikum!'),
 ];
 
+// Revisi presentasi 2 Des 2026: sesi dibuat aslab, asprak hanya membuka & menutupnya,
+// jadi langkah "Buat sesi" (tombol plus) tidak ada lagi di tur asprak.
 const ASPRAK: LangkahTur[] = [
-  sambutan('delapan'),
-  {
-    id: 'tambah',
-    target: 'tambah',
-    bulat: true,
-    judul: 'Buat sesi',
-    isi: 'Tekan plus untuk membuat sesi praktikum di kelas yang kamu ampu. Jadwal yang bentrok akan ditolak.',
-    ekspresi: 'kaget',
-    efek: 'seru',
-  },
+  sambutan('tujuh'),
   {
     id: 'sesi',
     target: 'sesi',
     judul: 'Sesi terdekat',
-    isi: 'Ketuk untuk buka detailnya. Di sana kamu membuka sesi, menampilkan QR, dan menutupnya setelah selesai.',
+    isi: 'Sesi dibuat oleh aslab untuk kelas yang kamu ampu. Ketuk untuk buka detailnya, lalu buka sesi, tampilkan QR, dan tutup setelah selesai.',
     ekspresi: 'normal',
     efek: 'seru',
   },
@@ -170,7 +163,7 @@ const ASPRAK: LangkahTur[] = [
     target: 'tab-izin',
     bulat: true,
     judul: 'Periksa izin',
-    isi: 'Pengajuan izin dan pindah kelas praktikan masuk ke sini. Putuskan terima atau tolak, jangan sampai kelamaan ya.',
+    isi: 'Pengajuan izin praktikan masuk ke sini. Putuskan terima atau tolak, jangan sampai kelamaan ya.',
     ekspresi: 'sedih',
     efek: null,
   },
@@ -201,7 +194,7 @@ const ASLAB: LangkahTur[] = [
     target: 'tambah',
     bulat: true,
     judul: 'Buat sesi',
-    isi: 'Kamu bisa membuat sesi untuk asprak mana pun. Pilih asprak pengajarnya di formulir.',
+    isi: 'Pilih matkul dan kelasnya. Asprak pengampu dan peserta otomatis mengikuti kelas itu.',
     ekspresi: 'kaget',
     efek: 'seru',
   },
@@ -209,7 +202,7 @@ const ASLAB: LangkahTur[] = [
     id: 'sesi',
     target: 'sesi',
     judul: 'Sesi terdekat',
-    isi: 'Ketuk untuk buka detailnya: buka atau tutup sesi, lihat peserta, dan status denda.',
+    isi: 'Ketuk untuk buka detailnya: pantau kehadiran dan status denda. Sesi dibuka dan ditutup oleh asprak pengajarnya.',
     ekspresi: 'normal',
     efek: 'seru',
   },

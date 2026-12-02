@@ -1,6 +1,6 @@
 // Kartu kelas praktikum di Profil praktikan.
 // - Belum punya kelas (akun lama): pilih kelas sendiri sekali.
-// - Sudah punya kelas: pindah kelas lewat pengajuan yang diputuskan asisten yang memegangnya.
+// - Sudah punya kelas: pindah kelas lewat pengajuan yang diputuskan aslab (revisi presentasi 2 Des 2026).
 import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -37,7 +37,8 @@ export function KartuKelasPraktikan() {
   const [mengirim, setMengirim] = useState(false);
   const [pesanSalah, setPesanSalah] = useState<string | null>(null);
 
-  // Asisten yang memegang praktikan = pembuat sesi yang mencantumkannya.
+  // Asprak yang memegang praktikan (pembuat sesi yang mencantumkannya); disimpan sebagai riwayat,
+  // keputusan pindah kelas sekarang di tangan aslab.
   const asistenIds = useMemo(
     () => [...new Set(sessions.map((s) => s.asistenId).filter(Boolean))],
     [sessions],
@@ -46,7 +47,7 @@ export function KartuKelasPraktikan() {
   const kelasSaatIni = currentUser?.kelas;
   const menunggu = pengajuan?.status === 'menunggu';
 
-  // Setelah asisten menerima, kelas di dokumen users sudah berganti; muat ulang profil.
+  // Setelah aslab menerima, kelas di dokumen users sudah berganti; muat ulang profil.
   useEffect(() => {
     if (pengajuan?.status === 'diterima' && pengajuan.kelasBaru !== kelasSaatIni) {
       reloadProfile().catch(() => undefined);
@@ -82,7 +83,7 @@ export function KartuKelasPraktikan() {
       setMengirim(true);
       await ajukan({ kelasBaru, alasan, asistenIds });
       tutupForm();
-      tampilkanToast('Asisten akan memeriksa pengajuanmu.', 'sukses', 'Pindah kelas diajukan');
+      tampilkanToast('Aslab akan memeriksa pengajuanmu.', 'sukses', 'Pindah kelas diajukan');
     } catch (err) {
       Logger.error('FIRESTORE', 'ajukanPindahKelas', err);
       // Form berada di dalam Modal, jadi pesan juga ditampilkan di form.
@@ -105,7 +106,7 @@ export function KartuKelasPraktikan() {
         />
         <Text style={styles.petunjuk}>
           Pilih kelasmu supaya otomatis terdaftar di sesi praktikum kelas tersebut. Setelah ini,
-          pindah kelas perlu persetujuan asisten.
+          pindah kelas perlu persetujuan aslab.
         </Text>
       </View>
     );
@@ -121,7 +122,7 @@ export function KartuKelasPraktikan() {
       <View style={styles.baris}>
         <View style={{ flex: 1 }}>
           <Text style={styles.judul}>Kelas Praktikum</Text>
-          <Text style={styles.petunjuk}>Pindah kelas perlu persetujuan asisten.</Text>
+          <Text style={styles.petunjuk}>Pindah kelas perlu persetujuan aslab.</Text>
         </View>
         <View style={styles.kotakKelas}>
           <Text style={styles.kotakKelasTeks}>{kelasSaatIni}</Text>
@@ -147,21 +148,15 @@ export function KartuKelasPraktikan() {
         </View>
       ) : null}
 
-      {asistenIds.length === 0 ? (
-        <Text style={styles.petunjuk}>
-          Belum ada asisten yang memegangmu, jadi pindah kelas belum bisa diajukan.
+      <Pressable
+        onPress={() => setFormTerbuka(true)}
+        disabled={menunggu}
+        accessibilityRole="button"
+        style={({ pressed }) => [styles.tombol, menunggu && styles.tombolMati, pressed && { opacity: 0.8 }]}>
+        <Text style={styles.tombolTeks}>
+          {menunggu ? 'Pengajuan sedang diperiksa' : 'Ajukan pindah kelas'}
         </Text>
-      ) : (
-        <Pressable
-          onPress={() => setFormTerbuka(true)}
-          disabled={menunggu}
-          accessibilityRole="button"
-          style={({ pressed }) => [styles.tombol, menunggu && styles.tombolMati, pressed && { opacity: 0.8 }]}>
-          <Text style={styles.tombolTeks}>
-            {menunggu ? 'Pengajuan sedang diperiksa' : 'Ajukan pindah kelas'}
-          </Text>
-        </Pressable>
-      )}
+      </Pressable>
 
       <Modal visible={formTerbuka} transparent animationType="fade" onRequestClose={tutupForm}>
         <View style={styles.overlay}>

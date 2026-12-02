@@ -37,6 +37,13 @@ import { getAuthErrorMessage } from '@/utils/auth-error';
 import { cariBentrokAsisten, cariBentrokLab } from '@/utils/bentrok-lab';
 import { cariBentrokKelas, opsiFormSesi } from '@/utils/kelas-praktikum';
 import { formatTanggalSingkat } from '@/utils/format';
+import {
+  MAKS_PERTEMUAN,
+  MIN_PERTEMUAN,
+  pilahTanggalBerulang,
+  tanggalMingguan,
+  type AlasanLewat,
+} from '@/utils/sesi-berulang';
 import { JAM_BUKA_LAB, JAM_TUTUP_LAB, validasiWaktuSesi } from '@/utils/waktu-sesi';
 import { Logger } from '@/utils/logger';
 
@@ -52,6 +59,18 @@ function ymdToDate(ymd: string): Date {
   if (!y || !m || !d) return new Date();
   return new Date(y, m - 1, d);
 }
+
+const HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+function namaHari(ymd: string): string {
+  const [y, m, d] = ymd.split('-').map(Number);
+  return HARI[new Date(y, m - 1, d).getDay()];
+}
+
+const KET_LEWAT: Record<AlasanLewat, string> = {
+  lab: 'Lab dipakai',
+  asprak: 'Asprak mengajar',
+  kelas: 'Kelas sudah ada sesi',
+};
 
 function timeToHm(d: Date): string {
   const h = String(d.getHours()).padStart(2, '0');
@@ -163,6 +182,9 @@ function JadwalFormContent({
   );
 
   const [pesertaIds, setPesertaIds] = useState<string[]>(initial?.pesertaIds ?? []);
+  // Sesi berulang mingguan (hanya saat membuat baru): N sesi biasa di hari & jam yang sama.
+  const [ulangi, setUlangi] = useState(false);
+  const [jumlahPertemuan, setJumlahPertemuan] = useState(12);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Form bertahap: 1 Info, 2 Waktu & lab, 3 Ringkasan. Peserta otomatis dari kelas, tidak dipilih manual.
@@ -189,24 +211,22 @@ function JadwalFormContent({
   const opsiKelas = opsiFormSesi(daftarKelas, currentUser?.id ?? '', isAslabLike(currentUser?.role));
   const kelasTerpilih = opsiKelas.kelasDari(praktikum, kelasLab);
 
-  // Aslab membuatkan sesi untuk asprak pengampu kelas (atau dirinya sendiri).
-  const sayaAslab = isAslabLike(currentUser?.role);
+  // Revisi presentasi 2 Des 2026: tidak ada lagi pilihan asprak pengajar. Sesi diajar SEMUA asprak
+  // pengampu kelasnya (Matkul & Kelas); semuanya bisa buka/tutup lewat kelasId (rules pengelolaSesi).
+  // Mengganti pengajar cukup lewat kelola pengampu di Matkul & Kelas.
   const { asprakList } = useAsprakList();
-  const opsiPengajar = [
-    ...(kelasTerpilih?.asprakIds ?? [])
-      .map((id) => asprakList.find((a) => a.id === id))
-      .filter((a): a is NonNullable<typeof a> => Boolean(a))
-      .map((a) => ({ label: a.nama, value: a.id })),
-    ...(currentUser ? [{ label: `${currentUser.nama} (saya)`, value: currentUser.id }] : []),
-  ];
-  const [pengajarDipilih, setPengajarDipilih] = useState<string | null>(null);
-  // Bawaan: asprak pengampu pertama; pilihan lama tidak berlaku bila kelas berganti.
-  const pengajarId =
-    pengajarDipilih && opsiPengajar.some((o) => o.value === pengajarDipilih)
-      ? pengajarDipilih
-      : (opsiPengajar[0]?.value ?? currentUser?.id ?? '');
-  const pengajarNama =
-    pengajarId === currentUser?.id ? (currentUser?.nama ?? '') : (asprakList.find((a) => a.id === pengajarId)?.nama ?? '');
+  const pengampuIds = kelasTerpilih?.asprakIds?.length
+    ? kelasTerpilih.asprakIds
+    : initial?.asistenId
+      ? [initial.asistenId]
+      : [];
+  // asistenId wajib satu (rules & tampilan lama): diisi pengampu pertama; nama memuat semua pengampu.
+  const pengajarId = isEdit ? (initial?.asistenId ?? '') : (pengampuIds[0] ?? '');
+  const namaPengampu = pengampuIds
+    .map((id) => asprakList.find((a) => a.id === id)?.nama)
+    .filter((n): n is string => Boolean(n))
+    .join(', ');
+  const pengajarNama = isEdit ? namaPengampu || (initial?.asistenNama ?? '') : namaPengampu;
   const tanpaKelasDiampu = kelasSiap && opsiKelas.praktikum !== null && opsiKelas.praktikum.length === 0;
 
   // Opsi dropdown praktikum; nama lama di luar daftar tetap muncul saat sesi diubah.
@@ -258,12 +278,33 @@ function JadwalFormContent({
     ? praktikanList.filter((p) => p.kelas === kelasLab).length
     : 0;
 
+  // Rencana sesi berulang: tanggal pertama sudah dicek di langkah 2; minggu berikutnya yang bentrok
+  // dilewati dan disebut di ringkasan.
+  const berulang =
+    !isEdit && ulangi
+      ? pilahTanggalBerulang(
+          semuaSesi,
+          {
+            labId,
+            jamMulai: timeToHm(jamMulaiDate),
+            jamSelesai: timeToHm(jamSelesaiDate),
+            asistenIds: pengampuIds,
+            kelasId: kelasTerpilih?.id,
+          },
+          tanggalMingguan(dateToYmd(tanggalDate), jumlahPertemuan),
+        )
+      : null;
+  const namaAsprak = (id: string | undefined) => asprakList.find((a) => a.id === id)?.nama;
+
   // Validasi per langkah supaya kesalahan ketahuan sebelum pindah ke langkah berikutnya.
   function validasiLangkah(l: Langkah): string | null {
     if (l === 1) {
       if (tanpaKelasDiampu && !isEdit) return 'Kamu belum mengampu kelas mana pun. Minta aslab mengatur di Matkul & Kelas.';
       if (!praktikum.trim()) return 'Pilih nama praktikum';
       if (!kelasLab) return 'Pilih kelas praktikum';
+      if (!isEdit && pengampuIds.length === 0) {
+        return `Kelas ${kelasLab} belum punya asprak pengampu. Atur pengampunya dulu di Matkul & Kelas.`;
+      }
     }
     if (l === 2) {
       if (!labId) return 'Laboratorium wajib dipilih';
@@ -287,13 +328,13 @@ function JadwalFormContent({
         jamSelesai: timeToHm(jamSelesaiDate),
       };
       // Asisten hanya bisa mengajar satu sesi pada satu waktu, di lab mana pun.
-      const idPengajar = sayaAslab && !isEdit ? pengajarId : currentUser?.id;
-      const bentrokSendiri = idPengajar ? cariBentrokAsisten(semuaSesi, idPengajar, rencana, sessionId) : null;
-      if (bentrokSendiri) {
-        if (idPengajar !== currentUser?.id) {
-          return `${pengajarNama || 'Asprak ini'} sudah mengajar ${bentrokSendiri.praktikum} ${bentrokSendiri.kelasLab} pukul ${bentrokSendiri.jamMulai}–${bentrokSendiri.jamSelesai} di hari yang sama. Pilih jam lain.`;
+      // Tiap asprak pengampu hanya bisa mengajar satu sesi pada satu waktu, di lab mana pun.
+      for (const idPengampu of pengampuIds) {
+        const bentrokSendiri = cariBentrokAsisten(semuaSesi, idPengampu, rencana, sessionId);
+        if (bentrokSendiri) {
+          const nama = asprakList.find((a) => a.id === idPengampu)?.nama ?? 'Asprak pengampu';
+          return `${nama} sudah mengajar ${bentrokSendiri.praktikum} ${bentrokSendiri.kelasLab} pukul ${bentrokSendiri.jamMulai}–${bentrokSendiri.jamSelesai} di hari yang sama. Pilih jam lain.`;
         }
-        return `Kamu sudah mengajar ${bentrokSendiri.praktikum} ${bentrokSendiri.kelasLab} pukul ${bentrokSendiri.jamMulai}–${bentrokSendiri.jamSelesai} di hari yang sama. Pilih jam lain.`;
       }
       // Satu kelas hanya satu sesi di jam yang sama, termasuk sesi buatan rekan pengampu.
       const kelasId = kelasTerpilih?.id ?? initial?.kelasId;
@@ -396,8 +437,22 @@ function JadwalFormContent({
           'sukses',
           'Perubahan disimpan'
         );
+      } else if (berulang) {
+        // Tiap minggu jadi dokumen sesi biasa; offline pun tersimpan di antrean Firestore.
+        await Promise.all(
+          berulang.dibuat.map((tanggal) =>
+            createSession({ ...payload, tanggal }, { id: pengajarId, nama: pengajarNama }),
+          ),
+        );
+        tampilkanToast(
+          berulang.dilewati.length > 0
+            ? `${berulang.dibuat.length} sesi dibuat, ${berulang.dilewati.length} minggu dilewati karena bentrok.`
+            : `${berulang.dibuat.length} sesi dibuat tiap ${namaHari(tanggalStr)}.`,
+          'sukses',
+          'Sesi berulang dibuat',
+        );
       } else {
-        await createSession(payload, sayaAslab ? { id: pengajarId, nama: pengajarNama } : undefined);
+        await createSession(payload, { id: pengajarId, nama: pengajarNama });
         tampilkanToast('Sesi siap dibuka sesuai jadwal.', 'sukses', 'Sesi praktikum dibuat');
       }
 
@@ -466,34 +521,19 @@ function JadwalFormContent({
                 error={Boolean(error && !kelasLab)}
               />
               {kelasLab ? (
-                <Text style={styles.kelasInfo}>
-                  {jumlahAnggotaKelas} praktikan kelas {kelasLab} otomatis jadi peserta
-                  {kelasTerpilih && kelasTerpilih.asprakIds.length > 1
-                    ? ` · diampu ${kelasTerpilih.asprakIds.length} asprak`
-                    : ''}
-                </Text>
+                <>
+                  <Text style={styles.kelasInfo}>
+                    {jumlahAnggotaKelas} praktikan kelas {kelasLab} otomatis jadi peserta
+                  </Text>
+                  {/* Pengajar = asprak pengampu kelas, tidak dipilih di sini. */}
+                  <Text style={styles.kelasInfo}>
+                    {pengampuIds.length > 0
+                      ? `Asprak pengampu: ${namaPengampu || `${pengampuIds.length} asprak`}. Ubah lewat Matkul & Kelas.`
+                      : 'Kelas ini belum punya asprak pengampu. Atur dulu di Matkul & Kelas.'}
+                  </Text>
+                </>
               ) : null}
             </View>
-
-            {/* Aslab: pilih asprak yang mengajar sesi ini (bawaan: pengampu pertama kelas). */}
-            {sayaAslab && !isEdit && kelasLab ? (
-              <View>
-                <SelectField
-                  label="Asprak Pengajar"
-                  value={pengajarId}
-                  options={opsiPengajar}
-                  onSelect={(id) => {
-                    setPengajarDipilih(id);
-                    if (error) setError(null);
-                  }}
-                />
-                <Text style={styles.kelasInfo}>
-                  {kelasTerpilih && kelasTerpilih.asprakIds.length > 0
-                    ? 'Sesi tampil di Beranda asprak ini dan semua pengampu kelasnya.'
-                    : 'Kelas ini belum punya asprak; atur di Matkul & Kelas atau ajar sendiri.'}
-                </Text>
-              </View>
-            ) : null}
           </GlassCard>
           ) : null}
 
@@ -573,6 +613,60 @@ function JadwalFormContent({
             <Text style={styles.kelasInfo}>
               Jam operasional lab {JAM_BUKA_LAB}–{JAM_TUTUP_LAB}. Waktu yang sudah lewat tidak bisa dipilih.
             </Text>
+
+            {/* Sesi berulang: hanya saat membuat baru, supaya sesi tidak perlu dibuat ulang tiap minggu. */}
+            {!isEdit ? (
+              <View style={styles.ulangBox}>
+                <Pressable
+                  onPress={() => setUlangi((v) => !v)}
+                  accessibilityRole="switch"
+                  accessibilityState={{ checked: ulangi }}
+                  style={({ pressed }) => [styles.ulangBaris, pressed && { opacity: 0.7 }]}>
+                  <Ionicons
+                    name={ulangi ? 'checkbox' : 'square-outline'}
+                    size={22}
+                    color={ulangi ? Palette.primary : Palette.textMuted}
+                  />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.ulangJudul}>Ulangi tiap minggu</Text>
+                    <Text style={styles.ulangKet}>
+                      Tiap {namaHari(dateToYmd(tanggalDate))}, jam yang sama. Tiap sesi tetap bisa diubah atau
+                      dihapus sendiri-sendiri.
+                    </Text>
+                  </View>
+                </Pressable>
+                {ulangi ? (
+                  <View style={styles.ulangBaris}>
+                    <Text style={[styles.ulangJudul, { flex: 1 }]}>Jumlah pertemuan</Text>
+                    <Pressable
+                      onPress={() => setJumlahPertemuan((n) => Math.max(MIN_PERTEMUAN, n - 1))}
+                      disabled={jumlahPertemuan <= MIN_PERTEMUAN}
+                      accessibilityRole="button"
+                      accessibilityLabel="Kurangi pertemuan"
+                      style={({ pressed }) => [
+                        styles.ulangTombol,
+                        jumlahPertemuan <= MIN_PERTEMUAN && styles.tombolMati,
+                        pressed && { opacity: 0.7 },
+                      ]}>
+                      <Ionicons name="remove" size={18} color={Palette.text} />
+                    </Pressable>
+                    <Text style={styles.ulangAngka}>{jumlahPertemuan}</Text>
+                    <Pressable
+                      onPress={() => setJumlahPertemuan((n) => Math.min(MAKS_PERTEMUAN, n + 1))}
+                      disabled={jumlahPertemuan >= MAKS_PERTEMUAN}
+                      accessibilityRole="button"
+                      accessibilityLabel="Tambah pertemuan"
+                      style={({ pressed }) => [
+                        styles.ulangTombol,
+                        jumlahPertemuan >= MAKS_PERTEMUAN && styles.tombolMati,
+                        pressed && { opacity: 0.7 },
+                      ]}>
+                      <Ionicons name="add" size={18} color={Palette.text} />
+                    </Pressable>
+                  </View>
+                ) : null}
+              </View>
+            ) : null}
           </GlassCard>
           ) : null}
 
@@ -592,8 +686,38 @@ function JadwalFormContent({
               </Text>
               <Text style={styles.ringkasanTeks}>
                 <Text style={styles.ringkasanTebal}>Tanggal: </Text>
-                {formatTanggalSingkat(dateToYmd(tanggalDate))}
+                {berulang
+                  ? `Tiap ${namaHari(dateToYmd(tanggalDate))}, ${formatTanggalSingkat(dateToYmd(tanggalDate))} – ${formatTanggalSingkat(
+                      tanggalMingguan(dateToYmd(tanggalDate), jumlahPertemuan)[jumlahPertemuan - 1],
+                    )}`
+                  : formatTanggalSingkat(dateToYmd(tanggalDate))}
               </Text>
+              {berulang ? (
+                <Text style={styles.ringkasanTeks}>
+                  <Text style={styles.ringkasanTebal}>Sesi dibuat: </Text>
+                  {berulang.dibuat.length} dari {jumlahPertemuan} pertemuan
+                </Text>
+              ) : null}
+              {/* Minggu yang bentrok tidak menghentikan proses: hanya minggu itu yang dilewati. */}
+              {berulang && berulang.dilewati.length > 0 ? (
+                <View style={styles.bentrokBox}>
+                  <Text style={styles.bentrokJudul}>
+                    {berulang.dilewati.length} minggu dilewati karena bentrok
+                  </Text>
+                  {berulang.dilewati.map((x) => (
+                    <Text key={x.tanggal} style={styles.bentrokTeks}>
+                      <Text style={styles.ringkasanTebal}>{formatTanggalSingkat(x.tanggal)}</Text>
+                      {' · '}
+                      {x.alasan === 'asprak' ? `${namaAsprak(x.asprakId) || 'Asprak pengampu'} mengajar` : KET_LEWAT[x.alasan]}{' '}
+                      {x.dengan.praktikum} {x.dengan.kelasLab}, {x.dengan.jamMulai}–{x.dengan.jamSelesai}
+                      {x.dengan.asistenNama && x.alasan !== 'asprak' ? ` (${x.dengan.asistenNama})` : ''}
+                    </Text>
+                  ))}
+                  <Text style={styles.bentrokTeks}>
+                    Minggu lain tetap dibuat. Untuk tanggal di atas, buat sesinya sendiri di jam atau lab lain.
+                  </Text>
+                </View>
+              ) : null}
               <Text style={styles.ringkasanTeks}>
                 <Text style={styles.ringkasanTebal}>Waktu: </Text>
                 {timeToHm(jamMulaiDate)}–{timeToHm(jamSelesaiDate)}
@@ -603,7 +727,7 @@ function JadwalFormContent({
                 {currentLab?.namaLab ?? '—'}
               </Text>
               <Text style={styles.ringkasanTeks}>
-                <Text style={styles.ringkasanTebal}>Asprak Pengajar: </Text>
+                <Text style={styles.ringkasanTebal}>Asprak Pengampu: </Text>
                 {pengajarNama || '—'}
               </Text>
               <Text style={[styles.ringkasanTeks, { marginTop: 10 }]}>
@@ -900,6 +1024,40 @@ const styles = StyleSheet.create({
   },
   tombolLanjutTeks: { fontSize: 14, fontWeight: '700', color: '#FFFFFF' },
   tombolMati: { opacity: 0.35 },
+  ulangBox: {
+    backgroundColor: '#F7F6FB',
+    borderColor: Palette.border,
+    borderRadius: 16,
+    borderWidth: 1,
+    gap: 10,
+    marginTop: 12,
+    padding: 12,
+  },
+  ulangBaris: { alignItems: 'center', flexDirection: 'row', gap: 10 },
+  bentrokBox: {
+    backgroundColor: '#F7F6FB',
+    borderColor: Palette.border,
+    borderRadius: 12,
+    borderWidth: 1,
+    gap: 4,
+    marginTop: 6,
+    padding: 10,
+  },
+  bentrokJudul: { color: Palette.text, fontSize: 12, fontWeight: '800' },
+  bentrokTeks: { color: Palette.textSecondary, fontSize: 12, lineHeight: 18 },
+  ulangJudul: { color: Palette.text, fontSize: 14, fontWeight: '700' },
+  ulangKet: { color: Palette.textSecondary, fontSize: 12, lineHeight: 17, marginTop: 2 },
+  ulangTombol: {
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderColor: Palette.border,
+    borderRadius: 999,
+    borderWidth: 1,
+    height: 34,
+    justifyContent: 'center',
+    width: 34,
+  },
+  ulangAngka: { color: Palette.text, fontSize: 16, fontWeight: '800', minWidth: 26, textAlign: 'center' },
 });
 
 type Langkah = 1 | 2 | 3;
