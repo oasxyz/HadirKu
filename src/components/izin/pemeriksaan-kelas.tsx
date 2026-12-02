@@ -16,8 +16,9 @@ import { Logger } from '@/utils/logger';
 
 type Keputusan = { pengajuan: PengajuanKelas; aksi: 'diterima' | 'ditolak' } | null;
 
-export function PemeriksaanKelas() {
-  const { daftar, loading, error, putuskan } = usePengajuanKelasMasuk();
+/** Data dari usePengajuanKelasMasuk() milik layar induk (supaya jumlah menunggu bisa tampil di tab). */
+export function PemeriksaanKelas({ sumber }: { sumber: ReturnType<typeof usePengajuanKelasMasuk> }) {
+  const { daftar, loading, error, putuskan } = sumber;
   const { tampilkanToast } = useToast();
   const [keputusan, setKeputusan] = useState<Keputusan>(null);
   const [lihatRiwayat, setLihatRiwayat] = useState(false);

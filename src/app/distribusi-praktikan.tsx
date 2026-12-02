@@ -18,6 +18,7 @@ import { EmptyNote, Screen, shadow, TopBar } from '@/components/ui';
 import { DAFTAR_KELAS } from '@/constants/kelas';
 import { Palette } from '@/constants/theme';
 import { useCurrentUser } from '@/context/auth-context';
+import { usePengajuanKelasMasuk } from '@/hooks/use-pengajuan-kelas';
 import { pindahkanKelasPraktikan, usePraktikanList } from '@/hooks/use-users';
 import type { User } from '@/types';
 import { isAslabLike } from '@/types';
@@ -41,6 +42,10 @@ export default function DistribusiPraktikanScreen() {
   const [filterKelas, setFilterKelas] = useState<string>('SEMUA');
   const [cari, setCari] = useState<string>('');
   const [halaman, setHalaman] = useState<number>(0);
+  // Dua tab: daftar praktikan (cari, filter, pindahkan) dan pengajuan pindah kelas dari praktikan.
+  const [tab, setTab] = useState<'daftar' | 'pengajuan'>('daftar');
+  const pengajuanKelas = usePengajuanKelasMasuk();
+  const jumlahMenunggu = pengajuanKelas.daftar.filter((p) => p.status === 'menunggu').length;
 
   // State modal pindah kelas top-down
   const [targetUser, setTargetUser] = useState<User | null>(null);
@@ -236,10 +241,33 @@ export default function DistribusiPraktikanScreen() {
           </View>
 
           {/* Revisi presentasi 2 Des 2026: pengajuan pindah kelas dari praktikan diputuskan aslab di
-              sini; diterima = pindah kelas + sinkron peserta sesi mendatang, sama seperti Pindahkan. */}
-          <JudulBagian judul="Pengajuan Pindah Kelas" />
-          <PemeriksaanKelas />
+              sini (tab Pengajuan); diterima = pindah kelas + sinkron peserta sesi mendatang. */}
+          <View style={styles.tabBar} accessibilityRole="tablist">
+            {([
+              ['daftar', 'Daftar Praktikan'],
+              ['pengajuan', jumlahMenunggu > 0 ? `Pengajuan (${jumlahMenunggu})` : 'Pengajuan'],
+            ] as const).map(([nilai, label]) => {
+              const aktif = tab === nilai;
+              return (
+                <Pressable
+                  key={nilai}
+                  onPress={() => setTab(nilai)}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: aktif }}
+                  style={[styles.tabItem, aktif && styles.tabItemAktif]}>
+                  <Text style={[styles.tabTeks, aktif && styles.tabTeksAktif]}>{label}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
 
+          {tab === 'pengajuan' ? (
+            <>
+              <JudulBagian judul="Pengajuan Pindah Kelas" />
+              <PemeriksaanKelas sumber={pengajuanKelas} />
+            </>
+          ) : (
+          <>
           <JudulBagian judul="Cari & Filter" />
           <KartuKaca>
             <Isian
@@ -361,6 +389,8 @@ export default function DistribusiPraktikanScreen() {
               ) : null}
             </View>
           )}
+          </>
+          )}
         </View>
 
         {/* Lembar dari bawah: Pindah Kelas (gaya sama dengan lembar Matkul & Kelas) */}
@@ -448,6 +478,19 @@ function RuteKelas({ asal, tujuan }: { asal: string; tujuan: string }) {
 const GARIS = '#E2DCEB';
 
 const styles = StyleSheet.create({
+  tabBar: {
+    backgroundColor: '#F7F6FB',
+    borderColor: Palette.border,
+    borderRadius: 999,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: 4,
+    padding: 4,
+  },
+  tabItem: { alignItems: 'center', borderRadius: 999, flex: 1, paddingVertical: 10 },
+  tabItemAktif: { backgroundColor: Palette.ink },
+  tabTeks: { color: Palette.textSecondary, fontSize: 13, fontWeight: '600' },
+  tabTeksAktif: { color: '#FFFFFF', fontWeight: '700' },
   container: { gap: 14, paddingBottom: 24 },
   ringkasBaris: { flexDirection: 'row', gap: 8 },
   pintasan: { flexDirection: 'row', gap: 8 },
