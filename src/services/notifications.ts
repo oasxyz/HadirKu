@@ -467,7 +467,7 @@ export function pesanKelasDiputuskan(
     body:
       keputusan === 'diterima'
         ? `Kelas praktikummu sekarang ${pengajuan.kelasBaru}. Sesi baru kelas ini otomatis mencantumkanmu.`
-        : `Pengajuan pindah ke kelas ${pengajuan.kelasBaru} ditolak oleh asisten.`,
+        : `Pengajuan pindah ke kelas ${pengajuan.kelasBaru} ditolak oleh aslab.`,
   };
 }
 

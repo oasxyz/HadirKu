@@ -1,5 +1,6 @@
-// Asisten: memeriksa pengajuan pindah kelas dari praktikan yang dipegangnya.
-// Ditampilkan di tab Izin (segmen "Pindah kelas"), gaya kartunya sama dengan pemeriksaan izin.
+// Aslab: memeriksa pengajuan pindah kelas dari semua praktikan (revisi presentasi 2 Des 2026;
+// sebelumnya asprak di tab Izin). Ditampilkan di Distribusi Praktikan. Terima = kelas praktikan
+// pindah dan peserta sesi mendatang ikut disesuaikan.
 import { useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -19,6 +20,7 @@ export function PemeriksaanKelas() {
   const { daftar, loading, error, putuskan } = usePengajuanKelasMasuk();
   const { tampilkanToast } = useToast();
   const [keputusan, setKeputusan] = useState<Keputusan>(null);
+  const [lihatRiwayat, setLihatRiwayat] = useState(false);
   const [, setMemproses] = useState(false);
   const kunciRef = useRef(false);
 
@@ -47,10 +49,13 @@ export function PemeriksaanKelas() {
     kunciRef.current = true;
     try {
       setMemproses(true);
-      await putuskan(keputusan.pengajuan, keputusan.aksi);
+      const sinkron = await putuskan(keputusan.pengajuan, keputusan.aksi);
+      const ketSesi = sinkron
+        ? ` Dilepas dari ${sinkron.dilepasDariSesi} sesi, ditambahkan ke ${sinkron.ditambahKeSesi} sesi mendatang.`
+        : '';
       tampilkanToast(
         keputusan.aksi === 'diterima'
-          ? `Kelas ${keputusan.pengajuan.nama} sekarang ${keputusan.pengajuan.kelasBaru}.`
+          ? `Kelas ${keputusan.pengajuan.nama} sekarang ${keputusan.pengajuan.kelasBaru}.${ketSesi}`
           : 'Praktikan diberi tahu lewat notifikasi.',
         'sukses',
         keputusan.aksi === 'diterima' ? 'Pindah kelas diterima' : 'Pindah kelas ditolak',
@@ -67,10 +72,10 @@ export function PemeriksaanKelas() {
 
   return (
     <View style={{ gap: Spacing.three }}>
-      {daftar.length === 0 ? (
+      {menunggu.length === 0 ? (
         <View style={styles.kosong}>
           <IlustrasiKosong lebar={100} />
-          <Text style={styles.kosongTeks}>Belum ada pengajuan pindah kelas.</Text>
+          <Text style={styles.kosongTeks}>Tidak ada pengajuan pindah kelas yang menunggu.</Text>
         </View>
       ) : null}
 
@@ -79,10 +84,20 @@ export function PemeriksaanKelas() {
         <KartuPengajuan key={p.id} pengajuan={p} onPutuskan={(aksi) => setKeputusan({ pengajuan: p, aksi })} />
       ))}
 
-      {selesai.length > 0 ? <Text style={styles.grup}>Sudah diputuskan</Text> : null}
-      {selesai.map((p) => (
-        <KartuPengajuan key={p.id} pengajuan={p} />
-      ))}
+      {/* Riwayat dilipat supaya daftar praktikan di bawahnya tidak terdorong jauh. */}
+      {selesai.length > 0 ? (
+        <Pressable
+          onPress={() => setLihatRiwayat((v) => !v)}
+          accessibilityRole="button"
+          style={({ pressed }) => [styles.riwayat, pressed && { opacity: 0.7 }]}>
+          <Text style={styles.riwayatTeks}>
+            {lihatRiwayat ? 'Sembunyikan riwayat' : `Lihat riwayat (${selesai.length} sudah diputuskan)`}
+          </Text>
+        </Pressable>
+      ) : null}
+      {lihatRiwayat
+        ? selesai.map((p) => <KartuPengajuan key={p.id} pengajuan={p} />)
+        : null}
 
       {/* Konfirmasi pindah kelas: praktikan melompat ke kelas baru, atau surat ditolak. */}
       <PopupKonfirmasi
@@ -93,7 +108,7 @@ export function PemeriksaanKelas() {
         judul={keputusan?.aksi === 'diterima' ? 'Terima pindah kelas?' : 'Tolak pindah kelas?'}
         pesan={
           keputusan?.aksi === 'diterima'
-            ? `${keputusan.pengajuan.nama} akan pindah ke kelas ${keputusan.pengajuan.kelasBaru}. Sesi yang sudah dibuat tidak berubah.`
+            ? `${keputusan.pengajuan.nama} akan pindah ke kelas ${keputusan.pengajuan.kelasBaru}. Sesi mendatang yang belum dibuka ikut disesuaikan; sesi yang sudah berjalan tidak berubah.`
             : 'Kelas praktikan tetap seperti sekarang.'
         }
         labelYa={keputusan?.aksi === 'diterima' ? 'Terima pindah' : 'Tolak pindah'}
@@ -178,6 +193,14 @@ const styles = StyleSheet.create({
     paddingVertical: 24,
   },
   kosongTeks: { color: Palette.textMuted, fontSize: 13, textAlign: 'center', paddingHorizontal: 16 },
+  riwayat: {
+    alignItems: 'center',
+    borderColor: Palette.border,
+    borderRadius: 999,
+    borderWidth: 1,
+    paddingVertical: 10,
+  },
+  riwayatTeks: { color: Palette.textSecondary, fontSize: 13, fontWeight: '700' },
   grup: { color: Palette.text, fontSize: 15, fontWeight: '600', paddingHorizontal: Spacing.one },
   kartu: {
     backgroundColor: '#F7F6FB',

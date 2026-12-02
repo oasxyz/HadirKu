@@ -1,22 +1,23 @@
-// Pengajuan pindah kelas praktikum: praktikan mengajukan, asisten yang memegangnya memutuskan.
+// Pengajuan pindah kelas praktikum: praktikan mengajukan, aslab memutuskan (revisi presentasi
+// 2 Des 2026; sebelumnya asprak). Diterima = pindah kelas + sinkron peserta sesi mendatang.
 // ID dokumen = uid praktikan, jadi satu praktikan hanya punya satu pengajuan (yang terbaru).
 import {
   collection,
   doc,
+  getDoc,
   onSnapshot,
-  query,
   setDoc,
-  where,
   writeBatch,
 } from '@react-native-firebase/firestore';
 import { useEffect, useState } from 'react';
 
 import { useCurrentUser } from '@/context/auth-context';
 import { COLLECTIONS, db } from '@/services/firebase';
+import { pindahkanKelasPraktikan } from '@/hooks/use-users';
 import { kirimNotifikasi, pesanKelasDiputuskan } from '@/services/notifications';
 import type { PengajuanKelas } from '@/types';
 import { Logger } from '@/utils/logger';
-import { isStafLab } from '@/types';
+import { isAslabLike } from '@/types';
 
 function keWaktu(nilai: unknown): string {
   if (typeof nilai === 'string') return nilai;
@@ -97,10 +98,10 @@ export function usePengajuanKelasSaya() {
 
 type StateAsisten = { userId: string | null; daftar: PengajuanKelas[]; loading: boolean; error: string | null };
 
-/** Asisten: pengajuan dari praktikan yang dipegangnya, terbaru di atas. */
+/** Aslab: semua pengajuan pindah kelas, terbaru di atas. */
 export function usePengajuanKelasMasuk() {
   const currentUser = useCurrentUser();
-  const aktif = isStafLab(currentUser?.role);
+  const aktif = isAslabLike(currentUser?.role);
   const [state, setState] = useState<StateAsisten>({
     userId: null,
     daftar: [],
@@ -109,13 +110,9 @@ export function usePengajuanKelasMasuk() {
   });
 
   useEffect(() => {
-    if (!currentUser || !isStafLab(currentUser.role)) return;
-    const q = query(
-      collection(db, COLLECTIONS.pengajuanKelas),
-      where('asistenIds', 'array-contains', currentUser.id),
-    );
+    if (!currentUser || !isAslabLike(currentUser.role)) return;
     const unsubscribe = onSnapshot(
-      q,
+      collection(db, COLLECTIONS.pengajuanKelas),
       (snap) => {
         const daftar: PengajuanKelas[] = [];
         snap?.forEach((d) => {
@@ -139,21 +136,40 @@ export function usePengajuanKelasMasuk() {
 
   const sinkron = aktif && state.userId === currentUser?.id;
 
-  /** Simpan keputusan; bila diterima, kelas praktikan ikut diganti dalam satu batch. */
-  async function putuskan(pengajuan: PengajuanKelas, keputusan: 'diterima' | 'ditolak') {
+  /**
+   * Simpan keputusan. Bila diterima, kelas praktikan dipindah lewat fungsi yang sama dengan
+   * Distribusi Praktikan, jadi peserta sesi mendatang (belum dibuka) ikut disesuaikan.
+   * Pindah kelas dijalankan dulu; bila menyimpan status gagal, menekan Terima lagi aman karena
+   * kelas yang sudah sama dilewati.
+   */
+  async function putuskan(
+    pengajuan: PengajuanKelas,
+    keputusan: 'diterima' | 'ditolak',
+  ): Promise<{ dilepasDariSesi: number; ditambahKeSesi: number } | null> {
     if (!currentUser) throw new Error('Tidak ada akun yang sedang aktif');
+    let sinkronSesi: { dilepasDariSesi: number; ditambahKeSesi: number } | null = null;
+    if (keputusan === 'diterima') {
+      const snap = await getDoc(doc(db, COLLECTIONS.users, pengajuan.userId));
+      const kelasSekarang = String(snap.data()?.kelas ?? pengajuan.kelasLama ?? '').trim().toUpperCase();
+      if (kelasSekarang !== pengajuan.kelasBaru.trim().toUpperCase()) {
+        sinkronSesi = await pindahkanKelasPraktikan({
+          userId: pengajuan.userId,
+          kelasLama: kelasSekarang || null,
+          kelasBaru: pengajuan.kelasBaru,
+          kirimNotif: false,
+        });
+      }
+    }
     const batch = writeBatch(db);
     batch.update(doc(db, COLLECTIONS.pengajuanKelas, pengajuan.id), {
       status: keputusan,
       diputuskanOleh: currentUser.nama,
       diputuskanAt: new Date().toISOString(),
     });
-    if (keputusan === 'diterima') {
-      batch.update(doc(db, COLLECTIONS.users, pengajuan.userId), { kelas: pengajuan.kelasBaru });
-    }
     await batch.commit();
     // Notifikasi di latar belakang; kegagalannya tidak membatalkan keputusan.
     void kirimNotifikasi(pesanKelasDiputuskan(pengajuan, keputusan));
+    return sinkronSesi;
   }
 
   return {

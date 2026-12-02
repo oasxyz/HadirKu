@@ -8,6 +8,7 @@ import { KartuMini } from '@/components/dashboard/kartu-dashboard';
 import { LembarBawah } from '@/components/dashboard/lembar-bawah';
 import { IlustrasiKosong, IlustrasiPapanKlip } from '@/components/ilustrasi';
 import { KartuKosong } from '@/components/kartu-kosong';
+import { PemeriksaanKelas } from '@/components/izin/pemeriksaan-kelas';
 import { GarisMagenta, Isian, JudulBagian, KartuKaca } from '@/components/kelola/bagian-kelola';
 import { GridKelas } from '@/components/matkul/lembar-matkul';
 import { PopupKonfirmasi, TombolTebal } from '@/components/matkul/popup-konfirmasi';
@@ -233,6 +234,11 @@ export default function DistribusiPraktikanScreen() {
               </Pressable>
             ))}
           </View>
+
+          {/* Revisi presentasi 2 Des 2026: pengajuan pindah kelas dari praktikan diputuskan aslab di
+              sini; diterima = pindah kelas + sinkron peserta sesi mendatang, sama seperti Pindahkan. */}
+          <JudulBagian judul="Pengajuan Pindah Kelas" />
+          <PemeriksaanKelas />
 
           <JudulBagian judul="Cari & Filter" />
           <KartuKaca>
