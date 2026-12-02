@@ -38,6 +38,8 @@ export function tujuanNotifikasi(data: DataNotifikasi): string {
       // SRS Sprint 4 Bab 2 poin 2 & 9: langsung ke halaman presensi, kamera terbuka sendiri.
       return sessionId ? `/presensi/${sessionId}?kamera=1` : '/jadwal';
     case 'jadwal_berubah':
+    // Pengingat lokal sebelum sesi (tidak disimpan di koleksi notifications).
+    case 'pengingat_sesi':
       return sessionId ? `/jadwal/${sessionId}` : '/jadwal';
     case 'izin_diterima':
     case 'izin_ditolak':

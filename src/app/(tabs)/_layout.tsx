@@ -6,6 +6,7 @@ import { TurProvider } from '@/components/tur/tur-context';
 import { TurOverlay } from '@/components/tur/tur-overlay';
 import { gradientStyle } from '@/components/screen-background';
 import { useBukaDariNotifikasi, useDaftarkanPushToken } from '@/services/notifications';
+import { usePengingatSesi } from '@/services/pengingat-sesi';
 import { useSinkronAkun } from '@/services/sinkron-akun';
 
 export default function TabsLayout() {
@@ -13,6 +14,8 @@ export default function TabsLayout() {
   useDaftarkanPushToken();
   // SRS4-04: ketuk notifikasi push → langsung ke halaman spesifiknya (deep link).
   useBukaDariNotifikasi();
+  // Pengingat lokal 15 menit sebelum sesi untuk praktikan (2 Des 2026).
+  usePengingatSesi();
   // Audit 30 Nov 2026: sambung akun bulk import & sinkron peserta sesi sesuai kelas (backend).
   // Seeder lama tidak lagi berjalan otomatis saat login (SRS 4 Bab 2 poin 1: dijalankan PM).
   useSinkronAkun();
