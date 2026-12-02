@@ -37,6 +37,13 @@ import { getAuthErrorMessage } from '@/utils/auth-error';
 import { cariBentrokAsisten, cariBentrokLab } from '@/utils/bentrok-lab';
 import { cariBentrokKelas, opsiFormSesi } from '@/utils/kelas-praktikum';
 import { formatTanggalSingkat } from '@/utils/format';
+import {
+  MAKS_PERTEMUAN,
+  MIN_PERTEMUAN,
+  pilahTanggalBerulang,
+  tanggalMingguan,
+  type AlasanLewat,
+} from '@/utils/sesi-berulang';
 import { JAM_BUKA_LAB, JAM_TUTUP_LAB, validasiWaktuSesi } from '@/utils/waktu-sesi';
 import { Logger } from '@/utils/logger';
 
@@ -52,6 +59,18 @@ function ymdToDate(ymd: string): Date {
   if (!y || !m || !d) return new Date();
   return new Date(y, m - 1, d);
 }
+
+const HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+function namaHari(ymd: string): string {
+  const [y, m, d] = ymd.split('-').map(Number);
+  return HARI[new Date(y, m - 1, d).getDay()];
+}
+
+const KET_LEWAT: Record<AlasanLewat, string> = {
+  lab: 'Lab dipakai',
+  asprak: 'Asprak mengajar',
+  kelas: 'Kelas sudah ada sesi',
+};
 
 function timeToHm(d: Date): string {
   const h = String(d.getHours()).padStart(2, '0');
@@ -163,6 +182,9 @@ function JadwalFormContent({
   );
 
   const [pesertaIds, setPesertaIds] = useState<string[]>(initial?.pesertaIds ?? []);
+  // Sesi berulang mingguan (hanya saat membuat baru): N sesi biasa di hari & jam yang sama.
+  const [ulangi, setUlangi] = useState(false);
+  const [jumlahPertemuan, setJumlahPertemuan] = useState(12);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Form bertahap: 1 Info, 2 Waktu & lab, 3 Ringkasan. Peserta otomatis dari kelas, tidak dipilih manual.
@@ -261,6 +283,23 @@ function JadwalFormContent({
   const jumlahAnggotaKelas = kelasLab
     ? praktikanList.filter((p) => p.kelas === kelasLab).length
     : 0;
+
+  // Rencana sesi berulang: tanggal pertama sudah dicek di langkah 2; minggu berikutnya yang bentrok
+  // dilewati dan disebut di ringkasan.
+  const berulang =
+    !isEdit && ulangi
+      ? pilahTanggalBerulang(
+          semuaSesi,
+          {
+            labId,
+            jamMulai: timeToHm(jamMulaiDate),
+            jamSelesai: timeToHm(jamSelesaiDate),
+            asistenId: pengajarId,
+            kelasId: kelasTerpilih?.id,
+          },
+          tanggalMingguan(dateToYmd(tanggalDate), jumlahPertemuan),
+        )
+      : null;
 
   // Validasi per langkah supaya kesalahan ketahuan sebelum pindah ke langkah berikutnya.
   function validasiLangkah(l: Langkah): string | null {
@@ -397,6 +436,20 @@ function JadwalFormContent({
             : 'Data sesi praktikum sudah diperbarui.',
           'sukses',
           'Perubahan disimpan'
+        );
+      } else if (berulang) {
+        // Tiap minggu jadi dokumen sesi biasa; offline pun tersimpan di antrean Firestore.
+        await Promise.all(
+          berulang.dibuat.map((tanggal) =>
+            createSession({ ...payload, tanggal }, { id: pengajarId, nama: pengajarNama }),
+          ),
+        );
+        tampilkanToast(
+          berulang.dilewati.length > 0
+            ? `${berulang.dibuat.length} sesi dibuat, ${berulang.dilewati.length} minggu dilewati karena bentrok.`
+            : `${berulang.dibuat.length} sesi dibuat tiap ${namaHari(tanggalStr)}.`,
+          'sukses',
+          'Sesi berulang dibuat',
         );
       } else {
         await createSession(payload, { id: pengajarId, nama: pengajarNama });
@@ -575,6 +628,60 @@ function JadwalFormContent({
             <Text style={styles.kelasInfo}>
               Jam operasional lab {JAM_BUKA_LAB}–{JAM_TUTUP_LAB}. Waktu yang sudah lewat tidak bisa dipilih.
             </Text>
+
+            {/* Sesi berulang: hanya saat membuat baru, supaya sesi tidak perlu dibuat ulang tiap minggu. */}
+            {!isEdit ? (
+              <View style={styles.ulangBox}>
+                <Pressable
+                  onPress={() => setUlangi((v) => !v)}
+                  accessibilityRole="switch"
+                  accessibilityState={{ checked: ulangi }}
+                  style={({ pressed }) => [styles.ulangBaris, pressed && { opacity: 0.7 }]}>
+                  <Ionicons
+                    name={ulangi ? 'checkbox' : 'square-outline'}
+                    size={22}
+                    color={ulangi ? Palette.primary : Palette.textMuted}
+                  />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.ulangJudul}>Ulangi tiap minggu</Text>
+                    <Text style={styles.ulangKet}>
+                      Tiap {namaHari(dateToYmd(tanggalDate))}, jam yang sama. Tiap sesi tetap bisa diubah atau
+                      dihapus sendiri-sendiri.
+                    </Text>
+                  </View>
+                </Pressable>
+                {ulangi ? (
+                  <View style={styles.ulangBaris}>
+                    <Text style={[styles.ulangJudul, { flex: 1 }]}>Jumlah pertemuan</Text>
+                    <Pressable
+                      onPress={() => setJumlahPertemuan((n) => Math.max(MIN_PERTEMUAN, n - 1))}
+                      disabled={jumlahPertemuan <= MIN_PERTEMUAN}
+                      accessibilityRole="button"
+                      accessibilityLabel="Kurangi pertemuan"
+                      style={({ pressed }) => [
+                        styles.ulangTombol,
+                        jumlahPertemuan <= MIN_PERTEMUAN && styles.tombolMati,
+                        pressed && { opacity: 0.7 },
+                      ]}>
+                      <Ionicons name="remove" size={18} color={Palette.text} />
+                    </Pressable>
+                    <Text style={styles.ulangAngka}>{jumlahPertemuan}</Text>
+                    <Pressable
+                      onPress={() => setJumlahPertemuan((n) => Math.min(MAKS_PERTEMUAN, n + 1))}
+                      disabled={jumlahPertemuan >= MAKS_PERTEMUAN}
+                      accessibilityRole="button"
+                      accessibilityLabel="Tambah pertemuan"
+                      style={({ pressed }) => [
+                        styles.ulangTombol,
+                        jumlahPertemuan >= MAKS_PERTEMUAN && styles.tombolMati,
+                        pressed && { opacity: 0.7 },
+                      ]}>
+                      <Ionicons name="add" size={18} color={Palette.text} />
+                    </Pressable>
+                  </View>
+                ) : null}
+              </View>
+            ) : null}
           </GlassCard>
           ) : null}
 
@@ -594,8 +701,38 @@ function JadwalFormContent({
               </Text>
               <Text style={styles.ringkasanTeks}>
                 <Text style={styles.ringkasanTebal}>Tanggal: </Text>
-                {formatTanggalSingkat(dateToYmd(tanggalDate))}
+                {berulang
+                  ? `Tiap ${namaHari(dateToYmd(tanggalDate))}, ${formatTanggalSingkat(dateToYmd(tanggalDate))} – ${formatTanggalSingkat(
+                      tanggalMingguan(dateToYmd(tanggalDate), jumlahPertemuan)[jumlahPertemuan - 1],
+                    )}`
+                  : formatTanggalSingkat(dateToYmd(tanggalDate))}
               </Text>
+              {berulang ? (
+                <Text style={styles.ringkasanTeks}>
+                  <Text style={styles.ringkasanTebal}>Sesi dibuat: </Text>
+                  {berulang.dibuat.length} dari {jumlahPertemuan} pertemuan
+                </Text>
+              ) : null}
+              {/* Minggu yang bentrok tidak menghentikan proses: hanya minggu itu yang dilewati. */}
+              {berulang && berulang.dilewati.length > 0 ? (
+                <View style={styles.bentrokBox}>
+                  <Text style={styles.bentrokJudul}>
+                    {berulang.dilewati.length} minggu dilewati karena bentrok
+                  </Text>
+                  {berulang.dilewati.map((x) => (
+                    <Text key={x.tanggal} style={styles.bentrokTeks}>
+                      <Text style={styles.ringkasanTebal}>{formatTanggalSingkat(x.tanggal)}</Text>
+                      {' · '}
+                      {x.alasan === 'asprak' ? `${pengajarNama || 'Asprak'} mengajar` : KET_LEWAT[x.alasan]}{' '}
+                      {x.dengan.praktikum} {x.dengan.kelasLab}, {x.dengan.jamMulai}–{x.dengan.jamSelesai}
+                      {x.dengan.asistenNama && x.alasan !== 'asprak' ? ` (${x.dengan.asistenNama})` : ''}
+                    </Text>
+                  ))}
+                  <Text style={styles.bentrokTeks}>
+                    Minggu lain tetap dibuat. Untuk tanggal di atas, buat sesinya sendiri di jam atau lab lain.
+                  </Text>
+                </View>
+              ) : null}
               <Text style={styles.ringkasanTeks}>
                 <Text style={styles.ringkasanTebal}>Waktu: </Text>
                 {timeToHm(jamMulaiDate)}–{timeToHm(jamSelesaiDate)}
@@ -902,6 +1039,40 @@ const styles = StyleSheet.create({
   },
   tombolLanjutTeks: { fontSize: 14, fontWeight: '700', color: '#FFFFFF' },
   tombolMati: { opacity: 0.35 },
+  ulangBox: {
+    backgroundColor: '#F7F6FB',
+    borderColor: Palette.border,
+    borderRadius: 16,
+    borderWidth: 1,
+    gap: 10,
+    marginTop: 12,
+    padding: 12,
+  },
+  ulangBaris: { alignItems: 'center', flexDirection: 'row', gap: 10 },
+  bentrokBox: {
+    backgroundColor: '#F7F6FB',
+    borderColor: Palette.border,
+    borderRadius: 12,
+    borderWidth: 1,
+    gap: 4,
+    marginTop: 6,
+    padding: 10,
+  },
+  bentrokJudul: { color: Palette.text, fontSize: 12, fontWeight: '800' },
+  bentrokTeks: { color: Palette.textSecondary, fontSize: 12, lineHeight: 18 },
+  ulangJudul: { color: Palette.text, fontSize: 14, fontWeight: '700' },
+  ulangKet: { color: Palette.textSecondary, fontSize: 12, lineHeight: 17, marginTop: 2 },
+  ulangTombol: {
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderColor: Palette.border,
+    borderRadius: 999,
+    borderWidth: 1,
+    height: 34,
+    justifyContent: 'center',
+    width: 34,
+  },
+  ulangAngka: { color: Palette.text, fontSize: 16, fontWeight: '800', minWidth: 26, textAlign: 'center' },
 });
 
 type Langkah = 1 | 2 | 3;
