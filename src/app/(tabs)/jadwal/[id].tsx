@@ -53,6 +53,8 @@ export default function SesiDetailScreen() {
 
   const session = sessions.find((item) => item.id === id);
   const isAsisten = isStafLab(currentUser?.role);
+  // Refactor Sprint 5: hanya aslab yang boleh edit/hapus sesi. Asprak tetap buka/tutup via SessionControls.
+  const isAslab = isAslabLike(currentUser?.role);
   const locationState = useLocationValidation(session?.labId);
 
   if (!session) {
@@ -118,7 +120,7 @@ export default function SesiDetailScreen() {
           back
           fallback="/jadwal"
           right={
-            isAsisten && session.status !== 'ditutup' ? (
+            isAslab && session.status !== 'ditutup' ? (
               <RoundButton
                 icon="create-outline"
                 onPress={() =>
@@ -277,11 +279,8 @@ export default function SesiDetailScreen() {
         </GlassCard>
       ) : null}
 
-      {/* Tombol Hapus Sesi: hanya sesi yang belum dibuka, oleh pembuatnya atau aslab (sama dengan rules,
-          audit 30 Nov 2026). Sesi yang sudah berjalan menyimpan presensi & denda, jadi tidak dihapus. */}
-      {isAsisten &&
-      session.status === 'belum_dibuka' &&
-      (session.asistenId === currentUser?.id || isAslabLike(currentUser?.role)) ? (
+      {/* Tombol Hapus Sesi: refactor Sprint 5 — hanya aslab, dan hanya sesi yang belum dibuka. */}
+      {isAslab && session.status === 'belum_dibuka' ? (
         <Pressable
           onPress={() => setShowDeleteModal(true)}
           style={({ pressed }) => [styles.deleteBtn, pressed && { opacity: 0.7 }]}>
