@@ -229,10 +229,12 @@ export function BulkInsertScroll({
   });
   const barisTampil = filterBaris ? rows.filter((r) => statusBaris(r) === filterBaris) : rows;
 
-  // Bilah kemajuan lembar edit: isian wajib yang sudah terisi.
+  // Bilah kemajuan lembar edit: isian wajib yang sudah terisi dengan nilai sah
+  // (koordinat di luar rentang tidak dihitung, supaya bilah tidak menulis "Siap disimpan").
+  const dalamRentang = (teks: string, batas: number) => teks.trim() !== '' && Math.abs(Number(teks)) <= batas;
   const wajib =
     kind === 'lab'
-      ? [editNamaLab.trim().length >= 3, editLat.trim() !== '' && !Number.isNaN(Number(editLat)), editLng.trim() !== '' && !Number.isNaN(Number(editLng))]
+      ? [editNamaLab.trim().length >= 3, dalamRentang(editLat, 90), dalamRentang(editLng, 180)]
       : [
           editNamaUser.trim() !== '',
           /^\d{6,20}$/.test(editNim.trim()),

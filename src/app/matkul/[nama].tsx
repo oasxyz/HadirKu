@@ -171,9 +171,16 @@ export default function MatkulDetailScreen() {
         onTutupKelas={() => {
           if (!kelasDipilih) return;
           const { id, kelasLab } = kelasDipilih;
+          // Kelas terakhir ditutup → matkul hilang dari daftar; kembali ke daftar matkul,
+          // bukan berhenti di halaman "tidak ditemukan".
+          const kelasTerakhir = matkul.kelas.length === 1;
           // Lembar ditutup dulu supaya toast (berhasil atau gagal) terlihat.
           setKelasDipilihId(null);
-          jalankan(() => tutupKelas(id), 'Sesi lama tetap tersimpan.', `Kelas ${kelasLab} ditutup`).catch(() => undefined);
+          jalankan(() => tutupKelas(id), 'Sesi lama tetap tersimpan.', `Kelas ${kelasLab} ditutup`)
+            .then(() => {
+              if (kelasTerakhir) router.back();
+            })
+            .catch(() => undefined);
         }}
       />
 

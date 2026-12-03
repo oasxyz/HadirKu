@@ -1,15 +1,19 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, type Href } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import {
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
   Modal,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   type ScrollViewProps,
   type StyleProp,
   type ViewStyle,
@@ -51,6 +55,20 @@ export function Screen({
   onScroll?: ScrollViewProps['onScroll'];
 }) {
   const insets = useSafeAreaInsets();
+  const tinggiKeyboard = useGeserSaatKeyboard();
+  const { gulirRef, offsetRef } = tinggiKeyboard;
+
+  // Ref ScrollView dipegang Screen (untuk geser saat keyboard) dan diteruskan ke pemanggil (tur Beranda).
+  useImperativeHandle(scrollRef, () => gulirRef.current as ScrollView, [gulirRef]);
+
+  const tanganiGulir = useCallback(
+    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      offsetRef.current = e.nativeEvent.contentOffset.y;
+      onScroll?.(e);
+    },
+    [onScroll, offsetRef],
+  );
+
   return (
     <View style={[styles.screen, gradientStyle]}>
       {header ? (
@@ -59,9 +77,9 @@ export function Screen({
         </View>
       ) : null}
       <ScrollView
-        ref={scrollRef}
-        onScroll={onScroll}
-        scrollEventThrottle={onScroll ? 16 : undefined}
+        ref={gulirRef}
+        onScroll={tanganiGulir}
+        scrollEventThrottle={16}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets={true}
@@ -69,13 +87,52 @@ export function Screen({
           styles.content,
           {
             paddingTop: header ? 14 : insets.top + 18,
-            paddingBottom: insets.bottom + (withTabBar ? TAB_BAR_SPACE : 32),
+            paddingBottom: insets.bottom + (withTabBar ? TAB_BAR_SPACE : 32) + tinggiKeyboard.tinggi,
           },
         ]}>
         {children}
       </ScrollView>
     </View>
   );
+}
+
+/**
+ * Android (edge-to-edge, SDK 57): jendela tidak lagi mengecil saat keyboard muncul dan
+ * automaticallyAdjustKeyboardInsets hanya berlaku di iOS, jadi isian di bawah (mis. kode sesi
+ * 6 digit) tertutup keyboard. Saat keyboard tampil: tambah ruang di bawah konten, lalu gulir
+ * sampai isian yang sedang fokus berada di atas keyboard.
+ */
+function useGeserSaatKeyboard() {
+  const [tinggi, setTinggi] = useState(0);
+  const gulirRef = useRef<ScrollView | null>(null);
+  const offsetRef = useRef(0);
+
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const tampil = Keyboard.addListener('keyboardDidShow', (e) => {
+      setTinggi(e.endCoordinates.height);
+      const atasKeyboard = e.endCoordinates.screenY;
+      // Tunggu ruang tambahan terpasang dulu, baru ukur posisi isian yang fokus.
+      setTimeout(() => {
+        const isian = TextInput.State.currentlyFocusedInput();
+        if (!isian) return;
+        isian.measureInWindow((_x, y, _w, h) => {
+          // Sisakan ruang ~1 tombol di bawah isian (mis. "Kirim Presensi" di bawah kotak kode).
+          const lebih = y + h + 96 - atasKeyboard;
+          if (lebih > 0) {
+            gulirRef.current?.scrollTo({ y: offsetRef.current + lebih, animated: true });
+          }
+        });
+      }, 60);
+    });
+    const sembunyi = Keyboard.addListener('keyboardDidHide', () => setTinggi(0));
+    return () => {
+      tampil.remove();
+      sembunyi.remove();
+    };
+  }, []);
+
+  return { tinggi, gulirRef, offsetRef };
 }
 
 export function RoundButton({ icon, onPress, size = 48 }: { icon: IconName; onPress?: () => void; size?: number }) {

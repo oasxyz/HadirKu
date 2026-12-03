@@ -175,6 +175,8 @@ export type FinalAttendanceStatus = 'hadir' | 'sakit' | 'izin' | 'alpha' | 'belu
 export type NotificationType =
   | 'sesi_dibuka'
   | 'jadwal_berubah'
+  // Sesi dihapus aslab: peserta dikabari, dan membuka push ini menghapus pengingat lama di HP.
+  | 'sesi_dibatalkan'
   | 'izin_diterima'
   | 'izin_ditolak'
   | 'kelas_diterima'

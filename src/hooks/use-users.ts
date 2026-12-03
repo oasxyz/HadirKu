@@ -17,6 +17,7 @@ import type { User } from '@/types';
 import { isAsprakLike, isStafLab } from '@/types';
 import {
   hitungPerubahanSesiPindahKelas,
+  jamSekarangHm,
   toAuditRows,
   type BulkDraftRow,
   type ParsedAsprakPayload,
@@ -350,6 +351,7 @@ export async function pindahkanKelasPraktikan(params: {
         ? d.pesertaIds.filter((x): x is string => typeof x === 'string')
         : [],
       diarsipkan: d.diarsipkan === true,
+      jamSelesai: typeof d.jamSelesai === 'string' ? d.jamSelesai : undefined,
     });
   });
 
@@ -359,6 +361,7 @@ export async function pindahkanKelasPraktikan(params: {
     kelasLama: asal || null,
     kelasBaru: tujuan,
     hariIniYmd: hariIni,
+    jamSekarang: jamSekarangHm(),
   });
 
   const sekarangIso = new Date().toISOString();

@@ -525,6 +525,13 @@ export interface SesiRingkasDistribusi {
   status: 'belum_dibuka' | 'dibuka' | 'ditutup';
   pesertaIds: string[];
   diarsipkan?: boolean;
+  /** "HH:mm"; dipakai untuk melewati sesi hari ini yang jamnya sudah selesai. */
+  jamSelesai?: string;
+}
+
+/** Jam lokal "HH:mm" saat ini, sebanding dengan `jamSelesai` sesi. */
+export function jamSekarangHm(date: Date = new Date()): string {
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 }
 
 export interface PerubahanPesertaSesi {
@@ -538,6 +545,8 @@ export interface PerubahanPesertaSesi {
  * Menghitung daftar sesi masa depan (`status === 'belum_dibuka'`, `tanggal >= hariIni`, tidak diarsipkan)
  * yang perlu dihapus/ditambahkan `userId` ketika Aslab memindahkan praktikan dari `kelasLama` ke `kelasBaru`.
  * Sesi yang sedang berlangsung (`dibuka`), sudah `ditutup`, atau lewat tanggal TIDAK disentuh.
+ * Bila `jamSekarang` diberikan, sesi hari ini yang `jamSelesai`-nya sudah lewat juga dilewati
+ * (riwayat sesi itu tetap milik kelas lama).
  */
 export function hitungPerubahanSesiPindahKelas(params: {
   sessions: SesiRingkasDistribusi[];
@@ -545,6 +554,7 @@ export function hitungPerubahanSesiPindahKelas(params: {
   kelasLama?: string | null;
   kelasBaru: string;
   hariIniYmd: string;
+  jamSekarang?: string;
 }): PerubahanPesertaSesi[] {
   const asal = (params.kelasLama ?? '').trim().toUpperCase();
   const tujuan = params.kelasBaru.trim().toUpperCase();
@@ -556,6 +566,13 @@ export function hitungPerubahanSesiPindahKelas(params: {
     if (sesi.diarsipkan === true) continue;
     if (sesi.status !== 'belum_dibuka') continue;
     if (!sesi.tanggal || sesi.tanggal < params.hariIniYmd) continue;
+    if (
+      params.jamSekarang &&
+      sesi.tanggal === params.hariIniYmd &&
+      sesi.jamSelesai &&
+      sesi.jamSelesai <= params.jamSekarang
+    )
+      continue;
 
     const kelasSesi = sesi.kelasLab.trim().toUpperCase();
     const ada = sesi.pesertaIds.includes(params.userId);

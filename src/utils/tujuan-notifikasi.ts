@@ -11,6 +11,7 @@ export type DataNotifikasi = {
 const TIPE: NotificationType[] = [
   'sesi_dibuka',
   'jadwal_berubah',
+  'sesi_dibatalkan',
   'izin_diterima',
   'izin_ditolak',
   'kelas_diterima',
@@ -41,6 +42,9 @@ export function tujuanNotifikasi(data: DataNotifikasi): string {
     // Pengingat lokal sebelum sesi (tidak disimpan di koleksi notifications).
     case 'pengingat_sesi':
       return sessionId ? `/jadwal/${sessionId}` : '/jadwal';
+    case 'sesi_dibatalkan':
+      // Sesinya sudah tidak ada; tampilkan jadwal terbaru.
+      return '/jadwal';
     case 'izin_diterima':
     case 'izin_ditolak':
       return '/izin';

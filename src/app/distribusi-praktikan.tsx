@@ -22,7 +22,7 @@ import { usePengajuanKelasMasuk } from '@/hooks/use-pengajuan-kelas';
 import { pindahkanKelasPraktikan, usePraktikanList } from '@/hooks/use-users';
 import type { User } from '@/types';
 import { isAslabLike } from '@/types';
-import { hitungPerubahanSesiPindahKelas } from '@/utils/csv';
+import { hitungPerubahanSesiPindahKelas, jamSekarangHm } from '@/utils/csv';
 import { Logger } from '@/utils/logger';
 
 const ITEM_PER_HALAMAN = 12;
@@ -104,11 +104,13 @@ export default function DistribusiPraktikanScreen() {
         status: s.status,
         pesertaIds: s.pesertaIds,
         diarsipkan: s.diarsipkan,
+        jamSelesai: s.jamSelesai,
       })),
       userId: targetUser.id,
       kelasLama: targetUser.kelas ?? null,
       kelasBaru: kelasTujuan,
       hariIniYmd: todayYmd(),
+      jamSekarang: jamSekarangHm(),
     });
     return {
       hapus: perubahan.filter((x) => x.aksi === 'hapus').length,
@@ -132,9 +134,8 @@ export default function DistribusiPraktikanScreen() {
 
   function bukaModalPindah(praktikan: User) {
     setTargetUser(praktikan);
-    const kelasSekarang = (praktikan.kelas ?? '').trim().toUpperCase();
-    const saranPertama = DAFTAR_KELAS.find((k) => k !== kelasSekarang) ?? DAFTAR_KELAS[0];
-    setKelasTujuan(saranPertama);
+    // Kelas tujuan sengaja kosong: aslab memilih sendiri supaya tidak salah pindah karena pilihan otomatis.
+    setKelasTujuan('');
   }
 
   async function handleKonfirmasiPindah() {
@@ -412,14 +413,15 @@ export default function DistribusiPraktikanScreen() {
 
             <View style={styles.syncInfoBox}>
               <Text style={styles.syncInfoText}>
-                Jadwal mendatang ikut disesuaikan: lepas dari {pratinjauSesi.hapus} sesi lama dan masuk ke{' '}
-                {pratinjauSesi.tambah} sesi kelas {kelasTujuan || '-'}. Sesi yang sudah berlangsung atau ditutup tidak berubah.
+                {kelasTujuan
+                  ? `Jadwal mendatang ikut disesuaikan: lepas dari ${pratinjauSesi.hapus} sesi lama dan masuk ke ${pratinjauSesi.tambah} sesi kelas ${kelasTujuan}. Sesi yang sudah berlangsung atau ditutup tidak berubah.`
+                  : 'Pilih kelas tujuan untuk melihat jadwal yang ikut disesuaikan.'}
               </Text>
             </View>
 
             <View style={styles.aksiLembar}>
               <TombolTebal
-                label={submitting ? 'Memindahkan…' : `Pindahkan ke ${kelasTujuan || '-'}`}
+                label={submitting ? 'Memindahkan…' : kelasTujuan ? `Pindahkan ke ${kelasTujuan}` : 'Pilih kelas tujuan'}
                 onPress={() => setKonfirmPindah(true)}
                 disabled={!kelasTujuan}
                 sibuk={submitting}
