@@ -5,7 +5,7 @@
 import { router, useLocalSearchParams, type Href } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Platform, StyleSheet, Text, View } from 'react-native';
 
 import { IlustrasiTagihan } from '@/components/dashboard/ilustrasi-dashboard';
 import { ErrorBoundary } from '@/components/error-boundary';
@@ -233,8 +233,10 @@ export default function DetailTagihanScreen() {
     try {
       const trx = await createMidtransTransaction(fine.id);
       await WebBrowser.openBrowserAsync(trx.redirectUrl);
-      // Sinkronkan status otomatis setelah pengguna menutup halaman Midtrans Snap.
-      void handleRefreshStatus(true);
+      // iOS: janji di atas baru selesai saat Midtrans Snap ditutup, jadi status bisa langsung disinkronkan.
+      // Android: janji selesai begitu browser terbuka (sebelum membayar); sinkronisasinya lewat efek
+      // AppState di bawah, saat pengguna kembali ke aplikasi.
+      if (Platform.OS === 'ios') void handleRefreshStatus(true);
     } catch (err: unknown) {
       const message = getPaymentErrorMessage(err);
       Logger.error('PAY', 'DETAIL_TAGIHAN_BAYAR', err, { fineId: fine.id });
@@ -245,6 +247,22 @@ export default function DetailTagihanScreen() {
       setPaying(false);
     }
   }, [fine, handleRefreshStatus, tampilkanToast]);
+
+  // Kembali ke aplikasi (dari Midtrans Snap, aplikasi e-wallet, atau mobile banking) selagi tagihan
+  // masih diproses: periksa status ke server diam-diam supaya lunas langsung terlihat tanpa
+  // menekan "Perbarui Status".
+  const refreshRef = useRef(handleRefreshStatus);
+  const statusRef = useRef<FineStatus | null>(null);
+  useEffect(() => {
+    refreshRef.current = handleRefreshStatus;
+    statusRef.current = fine && currentUser && fine.userId === currentUser.id ? fine.status : null;
+  });
+  useEffect(() => {
+    const langganan = AppState.addEventListener('change', (keadaan) => {
+      if (keadaan === 'active' && statusRef.current === 'processing') void refreshRef.current(true);
+    });
+    return () => langganan.remove();
+  }, []);
 
   // Buka tagihan yang gagal/kedaluwarsa: kabari pemilik lewat notifikasi dari atas (sekali per tagihan).
   const sudahDikabari = useRef<string | null>(null);

@@ -48,6 +48,19 @@ const UNDIP_LAB_COORDS = {
   name: 'Lab FSM Undip (Gedung E Lt 2)',
 };
 
+/**
+ * Angka desimal ketat untuk koordinat. Koma diterima sebagai pemisah desimal (keyboard Indonesia);
+ * parseFloat biasa diam-diam mengubah "-7,04" jadi -7 dan "7abc" jadi 7.
+ */
+function angkaKoordinat(teks: string): number {
+  const bersih = teks.trim().replace(',', '.');
+  return /^-?\d+(\.\d+)?$/.test(bersih) ? Number(bersih) : NaN;
+}
+
+function koordinatValid(lat: number, lng: number): boolean {
+  return Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+}
+
 const PRESET_RADIUS = [30, 50, 75, 100] as const;
 const PRESET_GRACE = [10, 15, 20, 30] as const;
 const PRESET_DENDA = [5000, 10000, 15000, 25000] as const;
@@ -235,8 +248,8 @@ export default function KelolaLabScreen() {
   async function handleSave(sudahDikonfirmasi = false) {
     if (isSubmittingRef.current || saving) return;
 
-    const lat = parseFloat(latInput);
-    const lng = parseFloat(lngInput);
+    const lat = angkaKoordinat(latInput);
+    const lng = angkaKoordinat(lngInput);
     const radius = parseInt(radiusInput, 10);
     const grace = parseInt(graceInput, 10);
     const denda = parseInt(dendaInput.replace(/\D/g, ''), 10);
@@ -245,10 +258,10 @@ export default function KelolaLabScreen() {
       setFeedback({ type: 'error', message: 'Nama laboratorium minimal 3 karakter.' });
       return;
     }
-    if (Number.isNaN(lat) || Number.isNaN(lng)) {
+    if (!koordinatValid(lat, lng)) {
       setFeedback({
         type: 'error',
-        message: 'Koordinat latitude dan longitude wajib berupa angka desimal yang valid.',
+        message: 'Koordinat tidak valid. Latitude -90 s.d. 90, longitude -180 s.d. 180.',
       });
       return;
     }
@@ -323,8 +336,8 @@ export default function KelolaLabScreen() {
   async function handleCreateLab() {
     if (isCreatingRef.current || creating || !user) return;
 
-    const lat = parseFloat(newLat);
-    const lng = parseFloat(newLng);
+    const lat = angkaKoordinat(newLat);
+    const lng = angkaKoordinat(newLng);
     const radius = parseInt(newRadius, 10);
     const grace = parseInt(newGrace, 10);
     const denda = parseInt(newDenda.replace(/\D/g, ''), 10);
@@ -333,8 +346,8 @@ export default function KelolaLabScreen() {
       tolakTambah('Nama laboratorium baru minimal 3 karakter.');
       return;
     }
-    if (Number.isNaN(lat) || Number.isNaN(lng)) {
-      tolakTambah('Koordinat latitude & longitude tidak valid.');
+    if (!koordinatValid(lat, lng)) {
+      tolakTambah('Koordinat tidak valid. Latitude -90 s.d. 90, longitude -180 s.d. 180.');
       return;
     }
     if (Number.isNaN(radius) || radius < 20 || radius > 200) {
@@ -438,12 +451,12 @@ export default function KelolaLabScreen() {
 
   const previewSlug = slugLabId(newNama);
   // Bilah kemajuan lembar Tambah Lab: nama (≥3 huruf), latitude, longitude.
-  const latBaruValid = newLat.trim() === '' || !Number.isNaN(parseFloat(newLat));
-  const lngBaruValid = newLng.trim() === '' || !Number.isNaN(parseFloat(newLng));
+  const latBaruValid = newLat.trim() === '' || !Number.isNaN(angkaKoordinat(newLat));
+  const lngBaruValid = newLng.trim() === '' || !Number.isNaN(angkaKoordinat(newLng));
   const wajibTerisi =
     (newNama.trim().length >= 3 ? 1 : 0) +
-    (newLat.trim() && !Number.isNaN(parseFloat(newLat)) ? 1 : 0) +
-    (newLng.trim() && !Number.isNaN(parseFloat(newLng)) ? 1 : 0);
+    (Math.abs(angkaKoordinat(newLat)) <= 90 ? 1 : 0) +
+    (Math.abs(angkaKoordinat(newLng)) <= 180 ? 1 : 0);
   const dendaNumericPreview = parseInt(dendaInput.replace(/\D/g, ''), 10) || 0;
   const radiusAngka = parseInt(radiusInput, 10);
   const urutanLab = labs.findIndex((l) => l.id === activeLabId) + 1;

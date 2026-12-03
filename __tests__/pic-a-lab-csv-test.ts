@@ -174,4 +174,21 @@ describe('hitungPerubahanSesiPindahKelas (SRS4-01 Bab 5.1)', () => {
       }),
     ).toEqual([]);
   });
+
+  it('melewati sesi hari ini yang jam selesainya sudah lewat, tapi tetap memindahkan sesi yang belum selesai', () => {
+    const sesiHariIni: SesiRingkasDistribusi[] = [
+      { id: 'pagi-sudah-lewat', kelasLab: 'A1', tanggal: '2026-12-03', jamSelesai: '10:00', status: 'belum_dibuka', pesertaIds: ['u-1'] },
+      { id: 'siang-belum-selesai', kelasLab: 'A1', tanggal: '2026-12-03', jamSelesai: '15:00', status: 'belum_dibuka', pesertaIds: ['u-1'] },
+      { id: 'besok', kelasLab: 'B2', tanggal: '2026-12-04', jamSelesai: '08:00', status: 'belum_dibuka', pesertaIds: [] },
+    ];
+    const perubahan = hitungPerubahanSesiPindahKelas({
+      sessions: sesiHariIni,
+      userId: 'u-1',
+      kelasLama: 'A1',
+      kelasBaru: 'B2',
+      hariIniYmd: '2026-12-03',
+      jamSekarang: '14:00',
+    });
+    expect(perubahan.map((p) => p.sessionId)).toEqual(['siang-belum-selesai', 'besok']);
+  });
 });

@@ -300,7 +300,8 @@ export function PengajuanIzin() {
             <IzinCard
               key={item.id}
               item={item}
-              sessionNama={sessions.find((s) => s.id === item.sessionId)?.praktikum ?? '-'}
+              // Sesi bisa sudah dihapus aslab; riwayat izinnya tetap tampil dengan keterangan jelas.
+              sessionNama={sessions.find((s) => s.id === item.sessionId)?.praktikum ?? 'Sesi sudah dihapus'}
               sessionTanggal={sessions.find((s) => s.id === item.sessionId)?.tanggal}
             />
           ))}

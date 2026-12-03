@@ -455,6 +455,17 @@ export function pesanJadwalBerubah(session: SesiRingkas, namaLab?: string): Pesa
   };
 }
 
+/** Sesi dihapus aslab → seluruh peserta. Kirim dengan data sesi sebelum dihapus. */
+export function pesanSesiDibatalkan(session: SesiRingkas): PesanNotifikasi {
+  return {
+    type: 'sesi_dibatalkan',
+    targetUserIds: session.pesertaIds,
+    title: 'Sesi praktikum dibatalkan',
+    body: `${namaSesi(session)} pada ${formatTanggal(session.tanggal)}, ${formatRentangJam(session.jamMulai, session.jamSelesai)} dibatalkan. Abaikan pengingat untuk sesi ini.`,
+    sessionId: session.id,
+  };
+}
+
 /** Izin diterima/ditolak asisten → praktikan pemohon. */
 export function pesanKelasDiputuskan(
   pengajuan: Pick<PengajuanKelas, 'userId' | 'kelasBaru'>,

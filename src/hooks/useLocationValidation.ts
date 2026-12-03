@@ -70,15 +70,20 @@ function haversineMeter(a: Coordinates, b: Coordinates): number {
  * Hook validasi lokasi hard-blocking untuk halaman presensi.
  *
  * @param labId ID lab dari sesi (session.labId). Null/undefined akan jatuh ke LAB_ID_FALLBACK.
+ * @param aktif Bila false, izin dan posisi GPS tidak diminta otomatis (mis. untuk aslab/asprak yang
+ *   tidak presensi); data lab tetap dimuat. Default true, perilaku praktikan tidak berubah.
  */
-export function useLocationValidation(labId: string | null | undefined): LocationValidationState {
+export function useLocationValidation(
+  labId: string | null | undefined,
+  aktif: boolean = true,
+): LocationValidationState {
   const config = useAppConfig();
 
   const [labData, setLabData] = useState<Lab | null>(null);
   const [currentCoords, setCurrentCoords] = useState<Coordinates | null>(null);
   const [isMocked, setIsMocked] = useState<boolean>(false);
   const [permissionStatus, setPermissionStatus] = useState<LocationPermissionStatus>('unknown');
-  const [loading, setLoading] = useState<boolean>(true);
+  const [loading, setLoading] = useState<boolean>(aktif);
 
   // Gunakan ref supaya efek refresh tidak men-trigger ulang subscription.
   const fetchingRef = useRef<boolean>(false);
@@ -194,14 +199,15 @@ export function useLocationValidation(labId: string | null | undefined): Locatio
     }
   }, []);
 
-// 3. Panggil refreshLocation pertama kali
+// 3. Panggil refreshLocation pertama kali (hanya bila aktif)
 useEffect(() => {
+  if (!aktif) return;
   // Defer ke microtask supaya setState di dalam refreshLocation tidak terdeteksi
   // sebagai setState sinkron dalam body effect.
   Promise.resolve().then(() => {
     void refreshLocation();
   });
-}, [refreshLocation]);
+}, [refreshLocation, aktif]);
 
   // 4. Hitung jarak & derivasi state
   const labCoords: Coordinates | null = labData

@@ -35,6 +35,7 @@ import { useLeaveRequests } from '@/hooks/use-leave-requests';
 import { useLocationValidation } from '@/hooks/useLocationValidation';
 import { useSessions } from '@/hooks/use-sessions';
 import { usePraktikanList } from '@/hooks/use-users';
+import { kirimNotifikasi, pesanSesiDibatalkan } from '@/services/notifications';
 import { formatRentangJam, formatTanggalSingkat } from '@/utils/format';
 import { Logger } from '@/utils/logger';
 import { sesiSudahBerakhir } from '@/utils/sesi';
@@ -43,7 +44,7 @@ import { isAslabLike, isStafLab } from '@/types';
 export default function SesiDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const currentUser = useCurrentUser();
-  const { sessions, attendances, deleteSession } = useSessions();
+  const { sessions, attendances, deleteSession, loading } = useSessions();
   const { praktikanList } = usePraktikanList();
   const { leaveRequests } = useLeaveRequests();
 
@@ -55,12 +56,16 @@ export default function SesiDetailScreen() {
   const isAsisten = isStafLab(currentUser?.role);
   // Refactor Sprint 5: hanya aslab yang boleh edit/hapus sesi. Asprak tetap buka/tutup via SessionControls.
   const isAslab = isAslabLike(currentUser?.role);
-  const locationState = useLocationValidation(session?.labId);
+  // Staf tidak presensi: jangan minta izin lokasi; nama lab tetap dimuat untuk chip "Tempat".
+  const locationState = useLocationValidation(session?.labId, !isAsisten);
 
   if (!session) {
     return (
       <Screen header={<TopBar title="Detail Sesi" back fallback="/jadwal" />}>
-        <EmptyNote message="Sesi praktikum tidak ditemukan atau telah dihapus." />
+        {/* Saat data sesi masih dimuat jangan tampilkan "tidak ditemukan" (sempat berkedip). */}
+        <EmptyNote
+          message={loading ? 'Memuat sesi praktikum…' : 'Sesi praktikum tidak ditemukan atau telah dihapus.'}
+        />
       </Screen>
     );
   }
@@ -102,6 +107,12 @@ export default function SesiDetailScreen() {
     try {
       setDeleting(true);
       await deleteSession(session.id);
+      // Kabari peserta; mengetuk push ini membuka aplikasi sehingga pengingat lama ikut terhapus.
+      if (session.pesertaIds.length > 0) {
+        kirimNotifikasi(pesanSesiDibatalkan(session)).catch((err: unknown) =>
+          Logger.error('FCM', 'SESI_DIBATALKAN', err),
+        );
+      }
       setShowDeleteModal(false);
       tampilkanToast('Sesi dan jadwalnya sudah dihapus dari daftar.', 'sukses', 'Sesi dihapus');
       router.replace('/jadwal' as Href);

@@ -21,6 +21,7 @@ describe('tujuanNotifikasi', () => {
   it('sesi dibuka → halaman presensi, jadwal berubah → detail sesi', () => {
     expect(tujuanNotifikasi({ type: 'sesi_dibuka', sessionId: 's1' })).toBe('/presensi/s1?kamera=1');
     expect(tujuanNotifikasi({ type: 'jadwal_berubah', sessionId: 's1' })).toBe('/jadwal/s1');
+    expect(tujuanNotifikasi({ type: 'sesi_dibatalkan', sessionId: 's1' })).toBe('/jadwal');
     expect(tujuanNotifikasi({ type: 'sesi_dibuka' })).toBe('/jadwal');
   });
 

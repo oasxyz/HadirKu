@@ -32,6 +32,12 @@ function toIso(date: Date): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
+/** "YYYY-MM-DD HH:mm" waktu lokal, sebanding dengan `${tanggal} ${jamSelesai}` sesi. */
+function kunciWaktu(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${toIso(date)} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 function fromIso(iso: string): Date {
   const [y, m, d] = iso.split('-').map(Number);
   return new Date(y, m - 1, d);
@@ -58,7 +64,16 @@ export default function BerandaJadwalScreen() {
     .filter((session) => !session.diarsipkan)
     .sort((a, b) => (a.tanggal + a.jamMulai).localeCompare(b.tanggal + b.jamMulai));
 
-  const featured = sortedSessions.find((session) => session.status !== 'ditutup') ?? sortedSessions[0];
+  // Sesi Terdekat: sesi yang sedang dibuka, lalu sesi belum ditutup yang jam selesainya belum lewat.
+  // Sesi lama yang tidak pernah dibuka (mis. 30 Nov) tidak boleh menempati kartu ini selamanya.
+  // Kalau tidak ada sesi mendatang, tampilkan sesi paling akhir.
+  const kunciSekarang = kunciWaktu(new Date());
+  const featured =
+    sortedSessions.find((session) => session.status === 'dibuka') ??
+    sortedSessions.find(
+      (session) => session.status !== 'ditutup' && `${session.tanggal} ${session.jamSelesai}` >= kunciSekarang,
+    ) ??
+    sortedSessions[sortedSessions.length - 1];
   const anchor = featured?.tanggal ?? toIso(new Date());
   const [selectedDate, setSelectedDate] = useState(anchor);
   const sessionDates = useMemo(
