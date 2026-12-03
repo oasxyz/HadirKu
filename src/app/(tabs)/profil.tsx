@@ -128,7 +128,7 @@ export default function ProfilScreen() {
       </View>
 
       {/* Praktikan memilih kelasnya sendiri; asisten memakai kelas ini untuk mengisi peserta sesi. */}
-      {/* Kelas praktikum: pilih pertama kali, lalu pindah lewat persetujuan asisten. */}
+      {/* Kelas praktikum: pilih pertama kali, lalu pindah lewat persetujuan aslab. */}
       {!isAsisten && currentUser ? <KartuKelasPraktikan /> : null}
 
       {/* SRS4-08: pintu masuk ke Tagihan & Pembayaran untuk praktikan (sebelumnya hanya lewat notifikasi). */}

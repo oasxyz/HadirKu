@@ -177,6 +177,7 @@ function KartuPengajuan({
           status={pengajuan.status}
           createdAt={pengajuan.createdAt}
           diputuskanAt={pengajuan.diputuskanAt}
+          pemeriksa="aslab"
         />
       )}
     </View>

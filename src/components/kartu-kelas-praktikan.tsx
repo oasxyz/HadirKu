@@ -141,6 +141,7 @@ export function KartuKelasPraktikan() {
             status={pengajuan.status}
             createdAt={pengajuan.createdAt}
             diputuskanAt={pengajuan.diputuskanAt}
+            pemeriksa="aslab"
           />
           {pengajuan.diputuskanOleh ? (
             <Text style={styles.keputusan}>Diputuskan {pengajuan.diputuskanOleh}</Text>
