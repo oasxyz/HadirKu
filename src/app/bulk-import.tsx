@@ -43,8 +43,9 @@ const PANDUAN_KOLOM: Record<BulkImportKind, { judul: string; kolom: string; kete
   },
   asprak: {
     judul: 'Impor Massal Asisten Praktikum',
-    kolom: 'nama, nim, email, kelas, labId',
-    keterangan: 'labId merujuk ID laboratorium terdaftar (contoh: lab-informatika-b).',
+    kolom: 'nama, nim, email',
+    keterangan:
+      'Kelas yang diampu dan lab diatur di Matkul & Kelas. Praktikan dengan NIM & email sama dinaikkan menjadi asprak dan dilepas dari sesi mendatangnya.',
   },
 };
 
@@ -199,11 +200,14 @@ export default function BulkImportScreen() {
           kind,
           activeRows as BulkDraftRow<'praktikan' | 'asprak'>[],
           currentUser.id,
+          currentUser.nama,
         );
         const extraSync =
           kind === 'praktikan' && res.syncedSessionCount > 0
             ? ` (${res.syncedSessionCount} sesi mendatang ikut disinkronkan)`
-            : '';
+            : kind === 'asprak' && res.dinaikkanCount > 0
+              ? ` (${res.dinaikkanCount} praktikan dinaikkan, dilepas dari ${res.dilepasDariSesi} sesi mendatang)`
+              : '';
         tampilkanToast(
           `${res.savedCount} ${kind} berhasil disimpan${extraSync}.`,
           'sukses',

@@ -1,6 +1,7 @@
 import {
   collection,
   doc,
+  getDoc,
   getDocs,
   onSnapshot,
   query,
@@ -17,6 +18,7 @@ import type { User } from '@/types';
 import { isAsprakLike, isStafLab } from '@/types';
 import {
   hitungPerubahanSesiPindahKelas,
+  hitungSesiLepasPeserta,
   jamSekarangHm,
   toAuditRows,
   type BulkDraftRow,
@@ -160,7 +162,16 @@ export async function bulkSaveUsers<K extends 'praktikan' | 'asprak'>(
   kind: K,
   rows: BulkDraftRow<K>[],
   aslabUid: string,
-): Promise<{ savedCount: number; syncedSessionCount: number; importId: string }> {
+  aslabNama?: string,
+): Promise<{
+  savedCount: number;
+  syncedSessionCount: number;
+  importId: string;
+  /** Akun praktikan yang dinaikkan menjadi asprak. */
+  dinaikkanCount: number;
+  /** Jumlah sesi mendatang yang melepas akun-akun tersebut dari peserta. */
+  dilepasDariSesi: number;
+}> {
   const selectedRows = rows.filter(
     (r) => r.valid && (r.decision === 'accepted' || r.decision === 'edited'),
   );
@@ -193,6 +204,7 @@ export async function bulkSaveUsers<K extends 'praktikan' | 'asprak'>(
   };
   const ops: PendingOp[] = [];
   const kelasToAddedUids = new Map<string, string[]>();
+  const naikDariPraktikan: string[] = [];
 
   for (const row of selectedRows) {
     if (kind === 'praktikan') {
@@ -220,13 +232,11 @@ export async function bulkSaveUsers<K extends 'praktikan' | 'asprak'>(
       list.push(targetId);
       kelasToAddedUids.set(p.kelas, list);
     } else {
+      // Kelas yang diampu & lab diatur di Matkul & Kelas, jadi di sini hanya identitas dan peran.
       const p = row.payload as ParsedAsprakPayload;
       const targetId = docIdByNim.get(kunciAkun(p.nim, p.email)) ?? `asprak-${p.nim}`;
       const existing = existingDataById.get(targetId);
-      const prevLabIds = Array.isArray(existing?.labIds)
-        ? (existing.labIds as unknown[]).filter((x): x is string => typeof x === 'string')
-        : [];
-      const mergedLabIds = Array.from(new Set([...prevLabIds, p.labId]));
+      if (existing?.role === 'praktikan') naikDariPraktikan.push(targetId);
 
       ops.push({
         ref: doc(db, COLLECTIONS.users, targetId),
@@ -236,14 +246,63 @@ export async function bulkSaveUsers<K extends 'praktikan' | 'asprak'>(
           nim: p.nim,
           role: 'asprak',
           email: p.email,
-          kelas: p.kelas,
-          labIds: mergedLabIds,
           aslabParentId: aslabUid,
           ...(existing ? {} : { pushTokens: [] }),
         },
         merge: true,
       });
     }
+  }
+
+  // Praktikan yang naik menjadi asprak: lepas dari peserta sesi mendatang (supaya tidak kena alpha
+  // & denda di kelas lamanya) dan tutup pengajuan pindah kelas yang masih menunggu.
+  let dilepasDariSesi = 0;
+  if (naikDariPraktikan.length > 0) {
+    const sessionsSnap = await getDocs(
+      query(collection(db, COLLECTIONS.sessions), where('status', '==', 'belum_dibuka')),
+    );
+    const kandidat: SesiRingkasDistribusi[] = [];
+    sessionsSnap.forEach((docSnap) => {
+      const d = (docSnap.data() ?? {}) as Record<string, unknown>;
+      kandidat.push({
+        id: docSnap.id,
+        kelasLab: typeof d.kelasLab === 'string' ? d.kelasLab : '',
+        tanggal: typeof d.tanggal === 'string' ? d.tanggal : '',
+        status: 'belum_dibuka',
+        pesertaIds: Array.isArray(d.pesertaIds)
+          ? d.pesertaIds.filter((x): x is string => typeof x === 'string')
+          : [],
+        diarsipkan: d.diarsipkan === true,
+        jamSelesai: typeof d.jamSelesai === 'string' ? d.jamSelesai : undefined,
+      });
+    });
+    const sekarangIso = new Date().toISOString();
+    const lepas = hitungSesiLepasPeserta({
+      sessions: kandidat,
+      userIds: naikDariPraktikan,
+      hariIniYmd: todayYmd(),
+      jamSekarang: jamSekarangHm(),
+    });
+    lepas.forEach((item) => {
+      ops.push({
+        ref: doc(db, COLLECTIONS.sessions, item.sessionId),
+        data: { pesertaIds: item.pesertaIdsBaru, updatedAt: sekarangIso },
+        merge: true,
+      });
+    });
+    dilepasDariSesi = lepas.length;
+
+    const pengajuan = await Promise.all(
+      naikDariPraktikan.map((uid) => getDoc(doc(db, COLLECTIONS.pengajuanKelas, uid))),
+    );
+    pengajuan.forEach((snap) => {
+      if (!snap.exists() || snap.data()?.status !== 'menunggu') return;
+      ops.push({
+        ref: snap.ref,
+        data: { status: 'ditolak', diputuskanOleh: aslabNama ?? 'Asisten Lab', diputuskanAt: sekarangIso },
+        merge: true,
+      });
+    });
   }
 
   // Sinkronkan praktikan ke pesertaIds sesi masa depan ('belum_dibuka') kelas terkait
@@ -306,6 +365,8 @@ export async function bulkSaveUsers<K extends 'praktikan' | 'asprak'>(
     savedCount: selectedRows.length,
     syncedSessionCount,
     importId,
+    dinaikkanCount: naikDariPraktikan.length,
+    dilepasDariSesi,
   };
 }
 

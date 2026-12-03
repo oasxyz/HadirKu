@@ -24,12 +24,12 @@ export interface ParsedPraktikanPayload {
   kelas: string;
 }
 
+// Asprak cukup identitas akun. Kelas yang diampu dan lab diatur aslab di Matkul & Kelas
+// (classes.asprakIds & classes.labId), jadi kolom `kelas`/`labId` lama di CSV diabaikan.
 export interface ParsedAsprakPayload {
   nama: string;
   nim: string;
   email: string;
-  kelas: string;
-  labId: string;
 }
 
 export interface BulkPayloadMap {
@@ -70,9 +70,9 @@ export const TEMPLATE_CSV: Record<BulkImportKind, string> = {
     'Dimas Saputra,24060123130003,dimas.saputra@students.undip.ac.id,C1',
   ].join('\n'),
   asprak: [
-    'nama,nim,email,kelas,labId',
-    'Bagas Wijaya,24060121130011,bagas.wijaya@students.undip.ac.id,B1,lab-informatika-b',
-    'Sinta Kusuma,24060121140012,sinta.kusuma@students.undip.ac.id,C1,lab-informatika-c',
+    'nama,nim,email',
+    'Bagas Wijaya,24060121130011,bagas.wijaya@students.undip.ac.id',
+    'Sinta Kusuma,24060121140012,sinta.kusuma@students.undip.ac.id',
   ].join('\n'),
 };
 
@@ -92,10 +92,10 @@ export const SAMPLE_DEMO_CSV: Record<BulkImportKind, string> = {
     'Baris Perlu Edit,123,email-belum-lengkap,Z9',
   ].join('\n'),
   asprak: [
-    'nama,nim,email,kelas,labId',
-    'Rizal Hidayat,24060122130041,rizal.hidayat@students.undip.ac.id,B1,lab-informatika-b',
-    'Intan Permata,24060122140042,intan.permata@students.undip.ac.id,C1,lab-informatika-c',
-    'Asprak Perlu Edit,24060122140043,asprak.edit@students.undip.ac.id,Z1,',
+    'nama,nim,email',
+    'Rizal Hidayat,24060122130041,rizal.hidayat@students.undip.ac.id',
+    'Intan Permata,24060122140042,intan.permata@students.undip.ac.id',
+    'Asprak Perlu Edit,24060122140043,email-belum-lengkap',
   ].join('\n'),
 };
 
@@ -302,65 +302,45 @@ export function validatePraktikanPayload(input: {
   email?: string;
   kelas?: string;
 }): { payload: ParsedPraktikanPayload; errors: string[] } {
+  const base = validateAsprakPayload(input);
+  const errors = [...base.errors];
+  const kelas = String(input.kelas ?? '').trim().toUpperCase().replace(/^KELAS\s+/, '');
+  if (!VALID_KELAS_SET.has(kelas)) errors.push('Kelas wajib A1–F2');
+
+  return {
+    payload: { ...base.payload, kelas },
+    errors,
+  };
+}
+
+/** Identitas akun (nama, NIM, email). Untuk asprak hanya ini yang dibaca; kolom lain diabaikan. */
+export function validateAsprakPayload(input: {
+  nama?: string;
+  nim?: string;
+  email?: string;
+}): { payload: ParsedAsprakPayload; errors: string[] } {
   const errors: string[] = [];
   const nama = String(input.nama ?? '').trim();
   const nim = String(input.nim ?? '').trim();
   const email = String(input.email ?? '').trim().toLowerCase();
-  const kelas = String(input.kelas ?? '').trim().toUpperCase().replace(/^KELAS\s+/, '');
 
   if (nama.length < 2) errors.push('Nama minimal 2 karakter');
   if (!NIM_REGEX.test(nim)) errors.push('NIM wajib 6–20 digit angka');
   if (!EMAIL_REGEX.test(email)) errors.push('Format email tidak valid');
-  if (!VALID_KELAS_SET.has(kelas)) errors.push('Kelas wajib A1–F2');
 
-  return {
-    payload: { nama, nim, email, kelas },
-    errors,
-  };
-}
-
-export function validateAsprakPayload(
-  input: {
-    nama?: string;
-    nim?: string;
-    email?: string;
-    kelas?: string;
-    labId?: string;
-  },
-  knownLabIds?: ReadonlySet<string>,
-): { payload: ParsedAsprakPayload; errors: string[] } {
-  const base = validatePraktikanPayload(input);
-  const errors = [...base.errors];
-  const labId = slugifyLabId(String(input.labId ?? ''));
-
-  if (!labId) {
-    errors.push('labId wajib diisi');
-  } else if (knownLabIds && knownLabIds.size > 0 && !knownLabIds.has(labId)) {
-    errors.push(`labId "${labId}" tidak ditemukan di daftar lab`);
-  }
-
-  return {
-    payload: {
-      ...base.payload,
-      labId,
-    },
-    errors,
-  };
+  return { payload: { nama, nim, email }, errors };
 }
 
 /**
  * Validasi ulang daftar draft baris (termasuk deteksi duplikat ID/NIM/email antar baris aktif).
+ * `options.knownLabIds` dulu dipakai memeriksa labId asprak; kini diabaikan dan hanya
+ * dipertahankan supaya pemanggil lama tetap cocok.
  */
 export function revalidateDraftRows<K extends BulkImportKind>(
   kind: K,
   rows: BulkDraftRow<K>[],
   options?: { knownLabIds?: string[] },
 ): BulkDraftRow<K>[] {
-  const knownLabSet =
-    options?.knownLabIds && options.knownLabIds.length > 0
-      ? new Set(options.knownLabIds)
-      : undefined;
-
   // Hitung frekuensi kunci unik pada baris yang tidak ditolak
   const idCounts = new Map<string, number>();
   const nimCounts = new Map<string, number>();
@@ -387,7 +367,7 @@ export function revalidateDraftRows<K extends BulkImportKind>(
     }
 
     const p = row.payload as ParsedAsprakPayload;
-    const res = validateAsprakPayload(p, knownLabSet);
+    const res = validateAsprakPayload(p);
     if (row.decision !== 'rejected') {
       if (res.payload.nim) nimCounts.set(res.payload.nim, (nimCounts.get(res.payload.nim) ?? 0) + 1);
       if (res.payload.email) emailCounts.set(res.payload.email, (emailCounts.get(res.payload.email) ?? 0) + 1);
@@ -487,8 +467,6 @@ export function parseBulkCsv<K extends BulkImportKind>(
       nama: rec.nama ?? rec.namalengkap,
       nim: rec.nim,
       email: rec.email,
-      kelas: rec.kelas ?? rec.kelaspraktikum,
-      labId: rec.labid ?? rec.lab,
     });
     return {
       rowIndex: index,
@@ -592,6 +570,41 @@ export function hitungPerubahanSesiPindahKelas(params: {
     }
   }
 
+  return hasil;
+}
+
+/**
+ * Fungsi murni: praktikan yang dinaikkan menjadi asprak lewat bulk import dikeluarkan dari
+ * `pesertaIds` semua sesi mendatang (aturan "mendatang" sama dengan pindah kelas). Tanpa ini
+ * mereka tetap dihitung peserta dan kena denda alpha saat sesi kelas lamanya ditutup.
+ */
+export function hitungSesiLepasPeserta(params: {
+  sessions: SesiRingkasDistribusi[];
+  userIds: string[];
+  hariIniYmd: string;
+  jamSekarang?: string;
+}): PerubahanPesertaSesi[] {
+  const lepas = new Set(params.userIds);
+  if (lepas.size === 0) return [];
+
+  const hasil: PerubahanPesertaSesi[] = [];
+  for (const sesi of params.sessions) {
+    if (sesi.diarsipkan === true) continue;
+    if (sesi.status !== 'belum_dibuka') continue;
+    if (!sesi.tanggal || sesi.tanggal < params.hariIniYmd) continue;
+    if (
+      params.jamSekarang &&
+      sesi.tanggal === params.hariIniYmd &&
+      sesi.jamSelesai &&
+      sesi.jamSelesai <= params.jamSekarang
+    )
+      continue;
+
+    const sisa = sesi.pesertaIds.filter((id) => !lepas.has(id));
+    if (sisa.length !== sesi.pesertaIds.length) {
+      hasil.push({ sessionId: sesi.id, aksi: 'hapus', pesertaIdsBaru: sisa });
+    }
+  }
   return hasil;
 }
 
