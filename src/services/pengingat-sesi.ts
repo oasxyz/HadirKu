@@ -57,6 +57,12 @@ export async function batalkanSemuaPengingat(): Promise<void> {
 export function usePengingatSesi() {
   const currentUser = useCurrentUser();
   const userId = currentUser?.role === 'praktikan' ? currentUser.id : null;
+  const staf = Boolean(currentUser) && currentUser?.role !== 'praktikan';
+
+  // Akun yang dinaikkan dari praktikan menjadi asprak: pengingat kelas lamanya dibatalkan.
+  useEffect(() => {
+    if (staf) void batalkanSemuaPengingat();
+  }, [staf]);
 
   useEffect(() => {
     if (!userId) return;

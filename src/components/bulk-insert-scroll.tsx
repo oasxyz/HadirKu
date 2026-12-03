@@ -3,10 +3,9 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { KOTAK_FILTER_TEBAL } from '@/components/kotak-tebal';
 import { LembarBawah } from '@/components/dashboard/lembar-bawah';
-import { Isian, PesanGalat, PilihSegmen, ProgresIsian } from '@/components/kelola/bagian-kelola';
+import { Isian, PesanGalat, ProgresIsian } from '@/components/kelola/bagian-kelola';
 import { GridKelas } from '@/components/matkul/lembar-matkul';
 import { TombolTebal } from '@/components/matkul/popup-konfirmasi';
-import { namaLabSingkat } from '@/components/peta/aktivitas-lab';
 import { formatRupiah } from '@/components/ui';
 import { Palette } from '@/constants/theme';
 import type { BulkImportKind } from '@/types';
@@ -58,7 +57,6 @@ export function BulkInsertScroll({
   const [editNim, setEditNim] = useState('');
   const [editEmail, setEditEmail] = useState('');
   const [editKelas, setEditKelas] = useState('');
-  const [editLabId, setEditLabId] = useState('');
 
   const knownLabIds = knownLabs.map((l) => l.id);
 
@@ -96,8 +94,6 @@ export function BulkInsertScroll({
       setEditNamaUser(p.nama);
       setEditNim(p.nim);
       setEditEmail(p.email);
-      setEditKelas(p.kelas);
-      setEditLabId(p.labId || (knownLabs[0]?.id ?? ''));
     }
   }
 
@@ -167,8 +163,6 @@ export function BulkInsertScroll({
         nama: editNamaUser.trim(),
         nim: editNim.trim(),
         email: editEmail.trim().toLowerCase(),
-        kelas: editKelas.trim().toUpperCase(),
-        labId: slugifyLabId(editLabId),
       };
       return { ...r, payload: nextPayload, decision: 'edited' as const };
     });
@@ -216,7 +210,7 @@ export function BulkInsertScroll({
     const p = row.payload as ParsedAsprakPayload;
     return {
       title: p.nama || '(Tanpa Nama)',
-      subtitle: `${p.nim || '-'} · Kelas ${p.kelas || '-'} · ${p.labId || '-'}`,
+      subtitle: p.nim || '-',
       detail: p.email || '-',
     };
   }
@@ -239,8 +233,7 @@ export function BulkInsertScroll({
           editNamaUser.trim() !== '',
           /^\d{6,20}$/.test(editNim.trim()),
           /^\S+@\S+\.\S+$/.test(editEmail.trim()),
-          editKelas !== '',
-          ...(kind === 'asprak' ? [editLabId.trim() !== ''] : []),
+          ...(kind === 'praktikan' ? [editKelas !== ''] : []),
         ];
   const wajibTerisi = wajib.filter(Boolean).length;
   const wajibTotal = wajib.length;
@@ -391,29 +384,14 @@ export function BulkInsertScroll({
                 autoCapitalize="none"
                 placeholder="nama@students.undip.ac.id"
               />
-              <Text style={styles.label}>Kelas Praktikum (A1–F2) *</Text>
-              <GridKelas pilihan={editKelas ? [editKelas] : []} onTekan={setEditKelas} />
-
-              {kind === 'asprak' ? (
+              {kind === 'praktikan' ? (
                 <>
-                  <Text style={styles.label}>Laboratorium Penugasan (labId) *</Text>
-                  {knownLabs.length > 0 ? (
-                    <PilihSegmen
-                      gulir={knownLabs.length > 4}
-                      opsi={knownLabs.map((l) => ({ value: l.id, label: namaLabSingkat(l.namaLab).replace(/^Dekanat FSM$/, 'Dekanat') }))}
-                      nilai={editLabId}
-                      onPilih={setEditLabId}
-                    />
-                  ) : null}
-                  <Isian
-                    label="labId"
-                    value={editLabId}
-                    onChangeText={setEditLabId}
-                    autoCapitalize="none"
-                    placeholder="lab-informatika-b"
-                  />
+                  <Text style={styles.label}>Kelas Praktikum (A1–F2) *</Text>
+                  <GridKelas pilihan={editKelas ? [editKelas] : []} onTekan={setEditKelas} />
                 </>
-              ) : null}
+              ) : (
+                <Text style={styles.label}>Kelas yang diampu dan lab diatur di Matkul &amp; Kelas.</Text>
+              )}
             </>
           )}
 
