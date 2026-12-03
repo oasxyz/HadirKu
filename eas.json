@@ -10,16 +10,19 @@
       "env": {
         "YARN_IGNORE_ENGINES": "true",
         "EAS_BUILD_SKIP_LOCKFILE_CHECK": "1"
-      }
+      },
+      "channel": "development"
     },
     "preview": {
       "distribution": "internal",
       "android": {
         "buildType": "apk"
-      }
+      },
+      "channel": "preview"
     },
     "production": {
-      "autoIncrement": true
+      "autoIncrement": true,
+      "channel": "production"
     }
   },
   "submit": {
