@@ -53,6 +53,9 @@ function denganInter<P extends { style?: unknown }>(Asli: ComponentType<P>): Com
       />
     );
   }
+  // Salin properti statis bawaan (mis. `TextInput.State`, dipakai untuk mencari isian yang sedang
+  // fokus). Tanpa ini, kode yang memanggil `TextInput.State.currentlyFocusedInput()` crash.
+  Object.assign(KomponenInter, Asli);
   KomponenInter.displayName = Asli.displayName ?? 'Text';
   return KomponenInter;
 }
