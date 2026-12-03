@@ -1,6 +1,7 @@
 // Pelacak pengajuan: Diajukan → Diperiksa → Diputuskan (Diterima/Ditolak).
 // Dipakai pengajuan izin dan pengajuan pindah kelas.
-// Selama `menunggu`, langkah "Diperiksa" sedang berjalan (menunggu asisten).
+// Selama `menunggu`, langkah "Diperiksa" sedang berjalan (menunggu pemeriksa: asprak untuk izin,
+// aslab untuk pindah kelas).
 import { Ionicons } from '@expo/vector-icons';
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -23,10 +24,13 @@ export function PelacakPengajuan({
   status,
   createdAt,
   diputuskanAt,
+  pemeriksa = 'asprak',
 }: {
   status: LeaveStatus;
   createdAt: string;
   diputuskanAt: string | null;
+  /** Siapa yang memutuskan, untuk teks "Menunggu …". */
+  pemeriksa?: 'asprak' | 'aslab';
 }) {
   const sudahDiputuskan = status !== 'menunggu';
   const ditolak = status === 'ditolak';
@@ -34,7 +38,7 @@ export function PelacakPengajuan({
     { label: 'Diajukan', waktu: formatWaktuSingkat(createdAt), selesai: true, aktif: false },
     {
       label: 'Diperiksa',
-      waktu: sudahDiputuskan ? '' : 'Menunggu asisten',
+      waktu: sudahDiputuskan ? '' : `Menunggu ${pemeriksa}`,
       selesai: sudahDiputuskan,
       aktif: !sudahDiputuskan,
     },

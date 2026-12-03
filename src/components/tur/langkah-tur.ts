@@ -180,15 +180,7 @@ const ASPRAK: LangkahTur[] = [
 ];
 
 const ASLAB: LangkahTur[] = [
-  sambutan('tujuh'),
-  {
-    id: 'segmen',
-    target: 'segmen',
-    judul: 'Sesi saya atau semua',
-    isi: 'Pilih Sesi saya untuk sesi yang kamu ajar, atau Semua sesi untuk memantau seluruh lab.',
-    ekspresi: 'mikir',
-    efek: 'tanya',
-  },
+  sambutan('enam'),
   {
     id: 'tambah',
     target: 'tambah',

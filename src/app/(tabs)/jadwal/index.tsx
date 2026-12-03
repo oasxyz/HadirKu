@@ -4,7 +4,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ExpandableCalendar } from '@/components/expandable-calendar';
-import { PilihSegmen } from '@/components/kelola/bagian-kelola';
 import { IlustrasiKosong, IlustrasiLaptop, IlustrasiMenunggu } from '@/components/ilustrasi';
 import { KartuKosong } from '@/components/kartu-kosong';
 import { KotakTebal } from '@/components/kotak-tebal';
@@ -21,11 +20,9 @@ import {
 } from '@/components/ui';
 import { Palette } from '@/constants/theme';
 import { useCurrentUser } from '@/context/auth-context';
-import { useKelasPraktikum } from '@/hooks/use-kelas';
 import { useSessions } from '@/hooks/use-sessions';
 import type { Attendance, Session } from '@/types';
 import { isAslabLike, isStafLab } from '@/types';
-import { kelasDiampu, sesiMilik } from '@/utils/kelas-praktikum';
 import { peranTur, sudahLihatTur } from '@/utils/tur';
 
 const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
@@ -51,11 +48,9 @@ export default function BerandaJadwalScreen() {
   const isAsisten = isStafLab(currentUser?.role);
   // Refactor Sprint 5: hanya aslab yang boleh CRUD sesi; asprak cuma buka/tutup sesinya.
   const isAslab = isAslabLike(currentUser?.role);
-  const [lingkup, setLingkup] = useState<'saya' | 'semua'>('saya');
-  const { kelas: daftarKelas } = useKelasPraktikum();
+  // Aslab tidak mengajar, jadi tidak ada pilihan "Sesi saya": aslab selalu melihat semua sesi.
   const uid = currentUser?.id ?? '';
-  const kelasIdSaya = new Set(kelasDiampu(daftarKelas, uid).map((k) => k.id));
-  const sesiLingkup = isAslab && lingkup === 'saya' ? sessions.filter((s) => sesiMilik(s, uid, kelasIdSaya)) : sessions;
+  const sesiLingkup = sessions;
 
   // Urutkan sesi berdasarkan tanggal dan jam mulai. Sesi yang diarsipkan cron (selesai > 24 jam,
   // SRS4-04) tidak tampil di Beranda; riwayatnya tetap ada di Catatan, Rekap, dan Dashboard.
@@ -130,19 +125,6 @@ export default function BerandaJadwalScreen() {
           </Pressable>
         </View>
       </View>
-
-      {isAslab ? (
-        <View ref={target('segmen')} collapsable={false}>
-        <PilihSegmen
-          opsi={[
-            { value: 'saya', label: 'Sesi saya' },
-            { value: 'semua', label: 'Semua sesi' },
-          ]}
-          nilai={lingkup}
-          onPilih={setLingkup}
-        />
-        </View>
-      ) : null}
 
       <View ref={target('sesi')} collapsable={false} style={styles.targetTur}>
       <SectionTitle title="Sesi Terdekat" />
