@@ -114,7 +114,8 @@ function useGeserSaatKeyboard() {
       const atasKeyboard = e.endCoordinates.screenY;
       // Tunggu ruang tambahan terpasang dulu, baru ukur posisi isian yang fokus.
       setTimeout(() => {
-        const isian = TextInput.State.currentlyFocusedInput();
+        // `State` bisa hilang bila TextInput dibungkus (lihat font-inter.tsx); jangan sampai crash.
+        const isian = (TextInput.State as Partial<typeof TextInput.State> | undefined)?.currentlyFocusedInput?.();
         if (!isian) return;
         isian.measureInWindow((_x, y, _w, h) => {
           // Sisakan ruang ~1 tombol di bawah isian (mis. "Kirim Presensi" di bawah kotak kode).
